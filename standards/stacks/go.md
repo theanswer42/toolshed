@@ -4,6 +4,8 @@ These are the defaults for every Go project. They apply in addition to `core.md`
 
 Go fits code that ships as a single static binary: local tools that run on the host, and services that need little more than the standard library. The standard library covers most needs, so the default stack is small.
 
+This document is provisional. The standards began with Python, and Go draws the line between the standard library and third-party packages differently. Some defaults below are open questions, listed at the end, to be settled during the first Go project (bt). Until then, a project records its choice for each of them in its project spec.
+
 ## Default stack
 
 | Concern | Default | Notes |
@@ -16,17 +18,17 @@ Go fits code that ships as a single static binary: local tools that run on the h
 | Tests | `go test` with the race detector | Table-driven example tests, no assertion library |
 | Properties | rapid (`pgregory.net/rapid`) | Including state machine tests against reference models |
 | Fuzzing | Native `go test -fuzz` | Every parser of untrusted input, see Testing |
-| Mutation testing | gremlins | Scoped to `internal/core`. Confirm it at project setup, see Testing |
+| Mutation testing | Candidate: gremlins | Scoped to `internal/core`. Open question 1 |
 | Git hooks | pre-commit | Runs the fast checks before each commit, see `core.md` and Pre-commit hooks |
 | Secret scanning | betterleaks | As in `core.md` |
 | Vulnerability audit | govulncheck | Runs in CI |
 | Dependency updates | Dependabot | Weekly PRs for `gomod`, reviewed like any other change |
 | Cryptography | The standard library, then `golang.org/x/crypto` | See Cryptography and randomness |
-| CLI | The standard `flag` package | One `flag.FlagSet` per subcommand |
+| CLI | Candidate: the standard `flag` package | Open question 3 |
 | HTTP client | `net/http` | Only in `internal/client`, with explicit timeouts |
 | Logging | `log/slog` | The project type decides the destination and format |
 | SQLite | `modernc.org/sqlite` through `database/sql` | Pure Go, so builds stay CGO-free |
-| Migrations | Numbered SQL files embedded with `go:embed` | Applied by a small runner in `internal/db`, see SQLite |
+| Migrations | Numbered SQL files | How they are applied is open question 2 |
 | Builds | `CGO_ENABLED=0`, `-trimpath` | One static binary per entry point |
 | Container | Docker, multi-stage, distroless static base | Services only, see Container image |
 | Configuration | As the project type says | Parsed once at startup into a settings struct |
@@ -35,7 +37,7 @@ Go fits code that ships as a single static binary: local tools that run on the h
 
 The standard library comes first. These rules come before any tool choice above.
 
-- **No dependency for simple functionality.** If the code would be a few dozen lines, write it: argument parsing, retries with backoff, small parsers, ID formatting, a migration runner.
+- **No dependency for simple functionality.** If the code would be a few dozen lines, write it: argument parsing, retries with backoff, small parsers, ID formatting.
 - **A new runtime dependency needs a reason in the project spec**: what it does that would be costly or risky to write, and what it pulls in. The test and lint tools in the table above need none.
 - **No CGO.** Builds use `CGO_ENABLED=0`, so every binary is static and cross-compiles. A dependency that needs CGO is a recorded deviation. The race detector needs CGO, so tests run with it on in CI and locally, but the shipped binary never does.
 - **Dev tools are pinned in a separate `tools/go.mod`** and run with `go tool -modfile=tools/go.mod <tool>`, so their dependencies never change the versions the app builds with. golangci-lint is the exception: its maintainers advise against building it with `go install`, so the Makefile downloads the pinned release binary into `bin/`. Confirm both at project setup.
@@ -206,7 +208,7 @@ Files and network bodies are processed through `io.Reader` and `io.Writer`, neve
 
 ## CLI
 
-- The standard `flag` package, with one `flag.FlagSet` per subcommand. A larger command tree may use a library through a recorded deviation.
+- The CLI library is open question 3. The candidate is the standard `flag` package, with one `flag.FlagSet` per subcommand.
 - **Passwords** are read from the terminal with `golang.org/x/term` without echo. Never from flags, arguments, or environment variables, which leak into shell history, process listings, and logs.
 - **Exit codes** are documented, and `0` means everything requested succeeded. A command that partly fails exits non-zero.
 - Output meant for scripts goes to stdout. Diagnostics and logs go to stderr.
@@ -217,8 +219,8 @@ These implement `topics/sqlite.md` with `database/sql` and `modernc.org/sqlite`.
 
 - **Connections.** `database/sql` keeps a pool, so per-connection settings go in the DSN rather than through `db.Exec`, which only reaches one pooled connection. One helper in `internal/db` opens every database with `_pragma=foreign_keys(1)`, `_pragma=journal_mode(WAL)`, `_pragma=busy_timeout(5000)`, and `_txlock=immediate`, so every `BeginTx` issues `BEGIN IMMEDIATE`. Confirm the parameter names against the pinned driver version.
 - **Transactions.** A `db.InTx(ctx, db, func(tx *sql.Tx) error) error` helper commits if the function returns nil and rolls back otherwise. Repository functions take a small interface that both `*sql.DB` and `*sql.Tx` satisfy, and never commit or roll back.
-- **SQL** is hand-written, in `const` blocks at the top of each repository file. A code generator such as sqlc is a recorded deviation. When one is used, its generated types never leave `internal/repo`, and CI fails if regenerating changes any file.
-- **Migrations.** Numbered `.sql` files in `internal/db/migrations/`, embedded with `go:embed`, applied in order by a runner that records the version in `PRAGMA user_version`. The runner takes the snapshot `topics/sqlite.md` requires before applying anything. A migration library is a recorded deviation.
+- **SQL** is written in the open as `.sql` text, never built by string concatenation. Whether it lives as `const` blocks in each repository file or is compiled by a generator such as sqlc is open question 2. Either way, generated types never leave `internal/repo`, and if a generator is used, CI fails if regenerating changes any file.
+- **Migrations.** Numbered `.sql` files in `internal/db/migrations/`, embedded with `go:embed`. Whether a small project-owned runner (recording the version in `PRAGMA user_version`) or a migration library applies them is open question 2. Either way, the snapshot `topics/sqlite.md` requires is taken before anything is applied.
 - **Timestamps** are stored as ISO 8601 UTC text, written and parsed by the repository in one format, never by the driver's default time handling.
 
 ## External services
@@ -289,7 +291,7 @@ CMD ["/app", "serve"]
 - **Golden files** live in `testdata/` and are rewritten only through an explicit `-update` flag. A changed golden file is listed in the change report, since it can hide a loosened test.
 - **Race detector.** `go test -race ./...` everywhere the tests run.
 - **SQLite.** Repository and schema tests follow `topics/sqlite.md`, against a database file in `t.TempDir()` built by the real migration runner.
-- **Mutation.** Run gremlins over `internal/core` whenever the core changes. T1 code needs every survivor killed or justified. T2 code reports the score. gremlins is less mature than mutmut or StrykerJS: confirm at project setup that it runs on the project's Go version and reports survivors usably. If it doesn't, stop and ask, rather than dropping mutation testing.
+- **Mutation.** Run the mutation tool over `internal/core` whenever the core changes. T1 code needs every survivor killed or justified. T2 code reports the score. The tool is open question 1. Until it is settled, a project without a working tool stops and asks rather than dropping mutation testing.
 
 ## Documentation
 
@@ -333,7 +335,15 @@ A single `make check` target runs the first four. None of them need the network 
 | Tests | `go test -race ./...` (with `-rapid.checks=1000` in CI) | Every change |
 | Build | `CGO_ENABLED=0 go build -trimpath ./...` | Every change |
 | Fuzz | `make fuzz` | Every change, in CI |
-| Mutation | `make mutate` (gremlins on `internal/core`) | Any change under `internal/core/` |
+| Mutation | `make mutate` (on `internal/core`) | Any change under `internal/core/` |
 | Vulnerabilities | `go tool -modfile=tools/go.mod govulncheck ./...` | Every change, in CI |
 | Secrets | betterleaks hook, then a scan of the PR's commits in CI | Every commit |
 | Image | `docker build`, then the smoke tests against the running container | Services, every change, in CI |
+
+## Open questions
+
+These are settled during the first Go project, bt, and recorded here. Python's standard library is small and its ecosystem has settled defaults, while Go's standard library is large and its third-party choices are less settled. So each question asks whether Go's standard library is enough, or whether a small set of libraries should become the standard.
+
+1. **Mutation testing tool.** gremlins is the candidate. It is less mature than mutmut or StrykerJS, so the question is whether it runs on the project's Go version and reports survivors usably. The fallback is a project-owned script that removes one protection at a time, like the sandbox's `tests/mutate`.
+2. **SQL and migrations.** Hand-written SQL constants plus a small embedded migration runner, or a standard pair of libraries such as sqlc and golang-migrate.
+3. **CLI library.** The standard `flag` package, or a library such as cobra for command trees with subcommands.
