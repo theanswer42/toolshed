@@ -15,6 +15,7 @@ The project spec records any deviation from these documents, with its reason.
 | [`topics/sqlite.md`](topics/sqlite.md) | SQLite schema, repositories, transactions, migrations, and their tests |
 | [`stacks/python.md`](stacks/python.md) | Python defaults: uv, ruff, ty, pytest and Hypothesis, mutmut, import-linter, Flask, the container image |
 | [`stacks/shell.md`](stacks/shell.md) | Shell defaults: bash, shellcheck, shfmt, `verify` and mutation scripts |
+| [`stacks/go.md`](stacks/go.md) | Go defaults: golangci-lint with depguard and forbidigo, rapid, native fuzzing, gremlins, standard-library crypto, `flag`, pure-Go SQLite, static binaries |
 | [`stacks/typescript.md`](stacks/typescript.md) | TypeScript defaults for Node and the browser: npm, `tsc`, ESLint, Prettier, Vitest and fast-check, StrykerJS, no bundler, strict dependency rules |
 
 ## Planned
