@@ -1,4 +1,5 @@
-# Weekly update PRs (base spec: Dependabot). Dependabot opens them as
+# Weekly update PRs for the pinned base images and Actions (see
+# sandbox/README.md, Decisions). Dependabot opens them as
 # dependabot[bot], so the owner can approve them, and CI's verify runs on
 # each. Pins Dependabot can't see (the ARGs in sandbox/image/Dockerfile and
 # the pre-commit hooks) are reported by sandbox/check-updates.

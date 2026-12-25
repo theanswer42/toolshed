@@ -23,7 +23,7 @@ updates=0 errors=0
 fetch() {
 	local auth=()
 	[[ $1 == https://api.github.com/* && -n ${GH_TOKEN:-} ]] && auth=(-H "Authorization: Bearer $GH_TOKEN")
-	curl -fsS --max-time 20 "${auth[@]}" "$1"
+	curl -fsS --connect-timeout 10 --max-time 20 "${auth[@]}" "$1"
 }
 gh_latest() { fetch "https://api.github.com/repos/$1/releases/latest" | jq -r .tag_name; }
 latest_tag() { git ls-remote --tags --refs "https://github.com/$1" | sed 's|.*refs/tags/||' | sort -V | tail -1; }
