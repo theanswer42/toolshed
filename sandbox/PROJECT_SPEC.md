@@ -159,7 +159,7 @@ None. Correctness is about isolation and GitHub side effects, which `verify` and
 
 ## Runtime
 
-- **Network.** The egress proxy is the only component with internet access, and it forwards requests only to the domains on the egress allowlist below. Task containers sit on an internal network with no other route out.
+- **Network.** The egress proxy is the only container with internet access, and it forwards requests only to the domains on the egress allowlist below. Task containers sit on an internal network with no other route out.
 - **Egress allowlist** (starting point, finalized in stage 1 from the proxy's denial log):
   - Anthropic: `api.anthropic.com` for the API, and `platform.claude.com` for Claude Code's token exchange and refresh
   - GitHub: `github.com`, `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`
