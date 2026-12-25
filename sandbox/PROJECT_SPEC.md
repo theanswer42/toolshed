@@ -40,7 +40,7 @@ Rules:
 
 - **Ask before building.** An implementer that is blocked before writing code posts its questions on the issue and stops. Once it has pushed a branch, it opens a draft PR, and all later questions go on that PR. Work is never left only in the container.
 - **PR scope.** Only PRs whose head branch is in the same repo are eligible. An implementer works only on PRs opened by the implementer App. A reviewer may review any eligible PR.
-- **What a reviewer checks.** The PR against the repo's project spec and agent spec, per the reviewing-agent rules in `standards/core.md`. Verdicts are posted as one review: a comment review, or request changes when a principle fails.
+- **What a reviewer checks.** The PR against the repo's project spec and the standards its Applies section lists, per the reviewing-agent rules in `standards/core.md`. Verdicts are posted as one review: a comment review, or request changes when a principle fails.
 
 ## State machines
 
@@ -159,7 +159,7 @@ None. Correctness is about isolation and GitHub side effects, which `verify` and
 
 ## Runtime
 
-- **Network.** The egress proxy is `open`, as the one component that must reach the internet. Task containers sit on an internal network with no other route out.
+- **Network.** The egress proxy is the only container with internet access, and it forwards requests only to the domains on the egress allowlist below. Task containers sit on an internal network with no other route out.
 - **Egress allowlist** (starting point, finalized in stage 1 from the proxy's denial log):
   - Anthropic: `api.anthropic.com` for the API, and `platform.claude.com` for Claude Code's token exchange and refresh
   - GitHub: `github.com`, `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`
@@ -234,3 +234,4 @@ Decided:
 | --- | --- | --- |
 | 2026-11-25 | Stage 1 (#3, PR #6): INV-18 reworded for managed settings and a tmpfs `~/.claude`; INV-7 adds that task tokens never carry `workflows`; INV-9 and Repo setup allow only the admin role's pull-requests-only bypass, checked by `task`; allowlist adds `release-assets.githubusercontent.com` and records `storage.googleapis.com` as excluded; Repo setup lists the App permissions | @theanswer42, by approving PR #6 |
 | 2026-11-26 | Applies section added; Deviations reworded for `standards/` (#11). No change to invariants | @theanswer42, by approving the PR |
+| 2026-12-25 | "What a reviewer checks" names the standards the project spec applies instead of an agent spec; Runtime describes the proxy's access instead of the `open` network tier (#13). No change to invariants | @theanswer42, by approving the PR |

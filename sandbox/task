@@ -172,7 +172,7 @@ cleanup() {
 	# INV-7).
 	if [[ -s $task_dir/token.curl ]]; then
 		local code
-		code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X DELETE -K "$task_dir/token.curl" \
+		code=$(curl -sS --connect-timeout 5 --max-time 10 -o /dev/null -w '%{http_code}' -X DELETE -K "$task_dir/token.curl" \
 			-H 'Accept: application/vnd.github+json' "$API/installation/token" 2>/dev/null) || code=000
 		if [[ $code == 204 ]]; then
 			echo "task: token revoked" >&2
@@ -216,11 +216,12 @@ write_jwt_header() {
 }
 
 # api AUTH METHOD PATH [BODY]: AUTH is jwt or token. Prints the response body;
-# on an HTTP error prints GitHub's message and fails.
+# on an HTTP error prints GitHub's message and fails. Each request has a 10 s
+# connect and a 30 s total timeout, and is never retried.
 api() {
 	local auth=$1 method=$2 path=$3 body=${4:-} out code
 	out="$task_dir/response"
-	local args=(-sS -o "$out" -w '%{http_code}' -X "$method"
+	local args=(-sS --connect-timeout 10 --max-time 30 -o "$out" -w '%{http_code}' -X "$method"
 		-K "$task_dir/$auth.curl"
 		-H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28')
 	[[ -n $body ]] && args+=(-H 'Content-Type: application/json' --data-binary "$body")

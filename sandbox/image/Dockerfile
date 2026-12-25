@@ -19,7 +19,7 @@ ARG PYTHON_EXTRA="3.14 3.15"
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
-# Tools Claude Code and the base spec reach for.
+# Tools Claude Code and the stacks in standards/ reach for.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq ripgrep fd-find tree less file diffutils patch \
