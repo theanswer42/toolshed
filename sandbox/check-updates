@@ -26,7 +26,8 @@ fetch() {
 	curl -fsS --connect-timeout 10 --max-time 20 "${auth[@]}" "$1"
 }
 gh_latest() { fetch "https://api.github.com/repos/$1/releases/latest" | jq -r .tag_name; }
-latest_tag() { git ls-remote --tags --refs "https://github.com/$1" | sed 's|.*refs/tags/||' | sort -V | tail -1; }
+# timeout bounds the connect and the read; git has no connect timeout of its own.
+latest_tag() { timeout 30 git ls-remote --tags --refs "https://github.com/$1" | sed 's|.*refs/tags/||' | sort -V | tail -1; }
 arg() { sed -n "s/^ARG $1=//p" "$dockerfile"; }
 latest_go() { fetch 'https://go.dev/dl/?mode=json' | jq -r '.[0].version' | sed 's/^go//'; }
 latest_release() { gh_latest "$1" | sed 's/^v//'; }
