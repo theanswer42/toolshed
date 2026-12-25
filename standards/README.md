@@ -18,6 +18,8 @@ The project spec records any deviation from these documents, with its reason.
 | [`stacks/go.md`](stacks/go.md) | Go defaults (provisional): golangci-lint with depguard and forbidigo, rapid, native fuzzing, standard-library crypto, pure-Go SQLite, static binaries |
 | [`stacks/typescript.md`](stacks/typescript.md) | TypeScript defaults for Node and the browser: npm, `tsc`, ESLint, Prettier, Vitest and fast-check, StrykerJS, no bundler, strict dependency rules |
 
+Encryption isn't part of `standards/`. The algorithms and parameters for encrypting data live in [`encryption/README.md`](../encryption/README.md). A project that encrypts data follows it as it would a topic, and names it as `encryption` in its Applies section, for example `core, stacks/go, encryption`.
+
 ## Planned
 
 Tracked in #11:
