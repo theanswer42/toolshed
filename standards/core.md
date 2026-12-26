@@ -4,13 +4,16 @@ These standards tell coding and reviewing agents how to build software so that a
 
 This document holds what applies to every project, in any language: the principles, the agents' roles, and how to start a project. The other documents in `standards/` add rules for a project type, a topic, or a language stack. Each project spec says which of them apply. `standards/README.md` lists them.
 
-**Order of authority.** The user's direct instruction comes first, then the project spec, then the standards that apply, then agent judgment. If a rule cannot be met, stop and ask. Do not quietly weaken the rule.
+**Order of authority.** The user's direct instruction comes first, then the product spec if the repo has one, then the project spec, then the standards that apply, then agent judgment. If a rule cannot be met, stop and ask. Do not quietly weaken the rule.
 
 ## Terms
 
 | Term | Meaning |
 | --- | --- |
-| Project spec | `PROJECT_SPEC.md` at the repo root. Lists the project's entities, invariants, risk tiers, the standards that apply, and deviations from them. |
+| Product | What a repo with several related projects adds up to, such as a set of apps behind one login. |
+| Product spec | `PRODUCT_SPEC.md` at the repo root. Optional. Holds only what is true across the product's projects. |
+| Project | A relatively stand-alone part of a repo, with its own spec: an app, a server, or a shared library. Many repos hold just one. |
+| Project spec | `PROJECT_SPEC.md` in the project's directory. That is the repo root when the whole repo is one project, and a subdirectory when the repo holds several projects or other material beside the project. Lists the project's entities, invariants, risk tiers, the standards that apply, and deviations from them. |
 | Invariant | A plain-language statement that must always hold, with a stable ID such as `INV-3`. |
 | Core | Pure domain logic. No I/O, clock, randomness, environment, or global state. |
 | Shell | Everything else: HTTP handlers, repositories, CLI entry points, schedulers, external clients. |
@@ -28,17 +31,33 @@ Four files guide the work, and each has one job. Keeping them apart stops domain
 | `standards/` | How to build and verify, across all projects | The user |
 | `PROJECT_SPEC.md` | What this app must do: entities, invariants, tiers, deviations | Agents propose, the user approves |
 | `README.md` | How the program is shaped and why: overview, components, key decisions | Agents, with every change that alters the shape |
-| `CLAUDE.md` | How to work in this repo: pointers and operational notes | Agents, freely |
+| `CLAUDE.md` | How to work in this project: pointers and operational notes | Agents, freely |
 
 `CLAUDE.md` stays thin. It contains:
 
-- Links to `PROJECT_SPEC.md` and to the standards it says apply, with the instruction to read them before coding.
+- Links to `PROJECT_SPEC.md`, the product spec if there is one, and the standards the project spec says apply, with the instruction to read them before coding.
 - The commands to run the app, the checks, and mutation testing.
-- Operational notes for this repo: required environment variables, local setup, known quirks.
+- Operational notes for this project: required environment variables, local setup, known quirks.
 - Where tasks are tracked, and the scratchpad naming convention.
 - A reminder that every change ends with the change report.
 
 `CLAUDE.md` never contains invariants, tiers, or domain rules, and it does not restate the project spec or the standards. If an agent learns something that amounts to a domain rule, it proposes a project spec change instead of noting it in `CLAUDE.md`.
+
+### Repos with several projects
+
+These rules also apply to a repo with one project in a subdirectory.
+
+For example, a personal media product might hold an auth gateway, a storage server, an encryption library, a music app, and a podcast app. Each is a project.
+
+- **Each project has its own directory.** It holds the project's `PROJECT_SPEC.md`, `README.md`, `CLAUDE.md`, `docs/`, and `agent-scratchpad/`, and the layout in the stack document starts there.
+- **Business logic stays in the project it belongs to.** A project can contain more than one program, such as a music app's import tool and its browser client, even if they run in separate containers. Its Applies section then says which program each project type or stack applies to.
+- **Code shared between projects is a project of its own**, in its own directory beside the others, with its own spec. Code shared only by one project's programs stays in that project. A project never imports code from another project unless that project is a shared library.
+- **A project that uses another is its external consumer.** The project being used lists it under External consumers, which makes interface docs required.
+- **A product spec is optional.** `PRODUCT_SPEC.md` says what the product is, lists its projects and how they connect, and holds the invariants that span them, such as "only the gateway is reachable from the internet". It is approved and changed under the same rules as a project spec. Each project spec lists the product invariants it helps enforce, and how. A project spec can add to the product spec but not depart from it: if they conflict, stop and ask.
+- **Repo-wide configuration stays at the root**, even where a stack document's layout shows it in the project: pre-commit, betterleaks, CI, and `CODEOWNERS`. pre-commit runs every hook from the repo root, so a project's own hooks change to its directory first, and use `files:` to run only when that project changes. Each project keeps its own lockfile unless the stack document says it is shared.
+- **A task that spans projects, or belongs to none**, keeps its scratchpad file in `agent-scratchpad/` at the repo root.
+- **A root `README.md` or `CLAUDE.md` is optional.** It lists the projects and links to them, and holds no project's rules.
+- **Invariant IDs are unique within one spec.** Outside the project's directory, including in issues and PRs, write the project's name with the ID, as in `sandbox INV-4`. A product invariant always carries the product's name.
 
 ## Principles
 
@@ -46,11 +65,11 @@ Each principle has a rule, the reason for it, and what a reviewing agent checks.
 
 ### 1. The project spec is the source of truth
 
-**Rule.** Behavior derives from the invariants in `PROJECT_SPEC.md`. Agents may propose additions, changes, or removals, but never apply them without the user's explicit approval.
+**Rule.** Behavior derives from the invariants in `PROJECT_SPEC.md`. Agents may propose additions, changes, or removals, but never apply them without the user's explicit approval. The same holds for `PRODUCT_SPEC.md`, where there is one.
 
 **Why.** It is the one artifact the user reads in full. If agents can edit it freely, nothing anchors the code.
 
-**Check.** Any diff to `PROJECT_SPEC.md` has a recorded approval in the change report. Every T1 or T2 behavior change maps to an invariant ID.
+**Check.** Any diff to `PROJECT_SPEC.md` or `PRODUCT_SPEC.md` has a recorded approval in the change report. Every T1 or T2 behavior change maps to an invariant ID.
 
 ### 2. Functional core, imperative shell
 
@@ -176,7 +195,7 @@ Each principle has a rule, the reason for it, and what a reviewing agent checks.
 **Rule.** Keep four written records, each with one job:
 
 - **README.** The shape of the program: what it does, its main components and how they connect, and how to run it. A Decisions section records each significant choice with the alternatives and the reason. Complex algorithms and state machines are explained there. The README links to invariant IDs and never restates them.
-- **Interface docs.** API or CLI references, written only when the project spec lists an external consumer, such as another project or its agents. They are precise and complete, and are either generated from code or checked against it by a test. A change to a documented interface is at least T2, because breaking a consumer is silent from this repo's side.
+- **Interface docs.** API, CLI, or library references, written only when the project spec lists an external consumer, such as another project or its agents. They are precise and complete, and are either generated from code or checked against it by a test, except for a library's doc comments, covered in Documentation details. A change to a documented interface is at least T2, because breaking a consumer is silent from this repo's side.
 - **Issues.** After v0, every task starts as an issue stating the problem, the acceptance criteria, and the affected invariant IDs. Commits and the change report reference it.
 - **Scratchpad.** `agent-scratchpad/`, committed to git, with one file per task. It records decisions, rejected alternatives, and open questions, not a transcript of reasoning. Agents do not read it unless a task or the user points them to it. Before a task ends, anything durable is promoted: decisions to the README, rules to a project spec proposal, operational notes to `CLAUDE.md`. The scratchpad is never the only record of a decision.
 
@@ -186,9 +205,9 @@ Each principle has a rule, the reason for it, and what a reviewing agent checks.
 
 ### Agent roles
 
-**Coding agent.** Read the project spec and the task's issue before writing code. Start the task's scratchpad file. Write or update properties before the implementation for T1 and T2 work. Stop and ask when a task needs an invariant that does not exist, or a change to what the project spec requires that its issue doesn't call for. This holds even late in the implementation: abandon the work and ask on the issue. Redoing the work after the design is settled is cheaper than refactoring work built on the wrong one. Stop and ask before building anything that runs outside a request, such as a background job, scheduler, polling loop, or long-running worker: these standards do not cover them yet. Before finishing, update the README and interface docs as needed, promote durable scratchpad content, and end with the change report.
+**Coding agent.** Read the product spec if there is one, the project spec, and the task's issue before writing code. Start the task's scratchpad file. Write or update properties before the implementation for T1 and T2 work. Stop and ask when a task needs an invariant that does not exist, or a change to what the project spec requires that its issue doesn't call for. This holds even late in the implementation: abandon the work and ask on the issue. Redoing the work after the design is settled is cheaper than refactoring work built on the wrong one. Stop and ask before building anything that runs outside a request, such as a background job, scheduler, polling loop, or long-running worker: these standards do not cover them yet. Before finishing, update the README and interface docs as needed, promote durable scratchpad content, and end with the change report.
 
-**Reviewing agent.** Verify the change against the project spec and the standards that apply. Rerun the checks instead of trusting the report. Return pass or fail per principle with evidence. Do not comment on style that the tools already enforce.
+**Reviewing agent.** Verify the change against the product spec if there is one, the project spec, and the standards that apply. Rerun the checks instead of trusting the report. Return pass or fail per principle with evidence. Do not comment on style that the tools already enforce.
 
 The reviewing agent looks first for these: loosened tests, invariants without properties, domain logic in the shell, changed check configuration, and modules placed in too low a tier.
 
@@ -201,6 +220,7 @@ The reviewing agent looks first for these: loosened tests, invariants without pr
 - **README.** Sections in this order: Overview, Architecture (components and data flow), Running locally, Decisions. Keep it to a few screens. Detail lives in code, docstrings, and `docs/`.
 - **Decisions.** One entry per decision: the date, what was decided, the alternatives considered, the reason, and the issue number if there is one.
 - **Interface docs.** Generated from code where the stack allows it. Either way, a test compares the documented interface with the code and fails on anything missing or extra. The stack document says how.
+- **Library docs.** For a shared library, the interface is what it exports. Each exported function and type has a doc comment saying what it does, what the caller must ensure, and how it fails. The reviewing agent checks the comments against the code, in place of the test above.
 - **CLI docs.** `docs/cli.md`, generated from each command's `--help` output by a committed script or build target. A test fails if the committed file differs from freshly generated output. The stack document names the command.
 - **Issues.** GitHub issues, managed through the `gh` CLI. Each issue gets its own branch and pull request, opened through gh, with the change report as the PR body. Commit messages and branch names include the issue number, as in `fix: reversal balance (#42)`. The PR description puts the keyword directly before the number, as in `Closes #42`, so that GitHub closes the issue on merge. A PR that leaves work on the issue says `Part of #42` instead.
 - **Scratchpad files.** Name them `agent-scratchpad/<issue>-<slug>.md`, or `<date>-<slug>.md` before issues exist. Use this template:
@@ -240,13 +260,15 @@ repos:
   - repo: https://github.com/betterleaks/betterleaks
     rev: <exact release tag>
     hooks:
-      - id: betterleaks
+      - id: betterleaks-system
+        args: [--config, .betterleaks.toml]
 ```
 
+- **betterleaks hook.** `betterleaks-system` runs the `betterleaks` binary on the `PATH`, so every place that runs the hook installs a pinned release and verifies its checksum. `rev` doesn't choose the binary's version: keep the two the same. The default `betterleaks` hook builds from Go source instead, which fails in the sandbox because the proxy blocks a host the build needs.
 - **betterleaks version.** Betterleaks is moving from v1 to v2. At project setup, pin the latest stable release, and confirm the hook and the CI command against that version's docs, since flags differ between major versions.
-- **betterleaks config.** The project owns its `.betterleaks.toml` instead of extending the upstream default, so the rule set only changes when someone reviews it. Scans in hooks and CI run without validation, so they make no network calls.
+- **betterleaks config.** The project owns its `.betterleaks.toml` instead of extending the upstream default, so the rule set only changes when someone reviews it. Pass it with `--config` in the hook and in CI, because betterleaks doesn't load it by default. Scans in hooks and CI run without validation, so they make no network calls.
 - **False positives.** Add a filter to `.betterleaks.toml` with a comment giving the reason. Inline `betterleaks:allow` comments are allowed only in test fixtures. Either change appears in the change report.
-- **CI.** CI runs `pre-commit run --all-files`, then a betterleaks scan of every commit in the PR. The commit scan catches a secret added in one commit and removed in a later one, which the final diff hides.
+- **CI.** CI installs the pinned betterleaks binary and runs `pre-commit run --all-files`, then a betterleaks scan of every commit in the PR. The commit scan catches a secret added in one commit and removed in a later one, which the final diff hides.
 - **If a secret is committed.** Rotate it first. Removing it from history comes second, because the credential may already have been copied.
 
 ## Starting a new project
@@ -317,6 +339,8 @@ The standards that apply, such as `core, project-types/service, topics/sqlite, s
 | --- | --- | --- | --- | --- |
 | INV-1 | ... | T1 | core, schema CHECK | tests/properties/test_inv_1_... |
 
+Product invariants this project helps enforce, if there is a product spec: each ID with the product's name, and how.
+
 ## Risk tiers
 | Concept or module | Tier | Reason |
 | --- | --- | --- |
@@ -329,6 +353,7 @@ Which behaviors have a model, and where it lives.
 - Egress allowlist: domains, if allowlisted
 - Ports: roles used, such as web 8000
 - Secrets: names and what each is for
+- State: the `/data` volume, or where it lives instead
 
 ## External consumers
 Who depends on this project's interfaces. Listing one makes interface docs required.

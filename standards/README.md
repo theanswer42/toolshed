@@ -26,7 +26,7 @@ Tracked in #11:
 
 - `project-types/browser-app.md`, `project-types/local-tool.md`, `project-types/library.md`
 - `topics/data-formats.md`
-- SQLite databases that are built offline and shipped as files, a stateless server, and monorepos with one project spec per project
+- SQLite databases that are built offline and shipped as files
 
 ## Out of scope for now
 
