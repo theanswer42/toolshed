@@ -117,7 +117,7 @@ tests/
 dist/                 compiled browser code, gitignored
 ```
 
-A repo with several projects uses npm workspaces. Each project has its own directory with its own `PROJECT_SPEC.md`, `package.json`, and the layout above. Shared code is a project of its own, and other projects depend on it through the workspace, never through relative paths into its source.
+A repo with several projects, or a project with several programs, uses npm workspaces, with one `package-lock.json` and `.npmrc` at the root. Each program and each shared library is a workspace package with its own `package.json` and `src/`. `core.md` says which of them share a project spec. Packages depend on shared code through the workspace, never through relative paths into its source.
 
 ## Type checking
 

@@ -4,13 +4,16 @@ These standards tell coding and reviewing agents how to build software so that a
 
 This document holds what applies to every project, in any language: the principles, the agents' roles, and how to start a project. The other documents in `standards/` add rules for a project type, a topic, or a language stack. Each project spec says which of them apply. `standards/README.md` lists them.
 
-**Order of authority.** The user's direct instruction comes first, then the project spec, then the standards that apply, then agent judgment. If a rule cannot be met, stop and ask. Do not quietly weaken the rule.
+**Order of authority.** The user's direct instruction comes first, then the product spec if the repo has one, then the project spec, then the standards that apply, then agent judgment. If a rule cannot be met, stop and ask. Do not quietly weaken the rule.
 
 ## Terms
 
 | Term | Meaning |
 | --- | --- |
-| Project spec | `PROJECT_SPEC.md` at the repo root. Lists the project's entities, invariants, risk tiers, the standards that apply, and deviations from them. |
+| Product | What a repo with several related projects adds up to, such as a set of apps behind one login. |
+| Product spec | `PRODUCT_SPEC.md` at the repo root. Optional. Holds only what is true across the product's projects. |
+| Project | A relatively stand-alone part of a repo, with its own spec: an app, a server, or a shared library. Many repos hold just one. |
+| Project spec | `PROJECT_SPEC.md` in the project's directory, which is the repo root when the repo holds one project. Lists the project's entities, invariants, risk tiers, the standards that apply, and deviations from them. |
 | Invariant | A plain-language statement that must always hold, with a stable ID such as `INV-3`. |
 | Core | Pure domain logic. No I/O, clock, randomness, environment, or global state. |
 | Shell | Everything else: HTTP handlers, repositories, CLI entry points, schedulers, external clients. |
@@ -28,17 +31,30 @@ Four files guide the work, and each has one job. Keeping them apart stops domain
 | `standards/` | How to build and verify, across all projects | The user |
 | `PROJECT_SPEC.md` | What this app must do: entities, invariants, tiers, deviations | Agents propose, the user approves |
 | `README.md` | How the program is shaped and why: overview, components, key decisions | Agents, with every change that alters the shape |
-| `CLAUDE.md` | How to work in this repo: pointers and operational notes | Agents, freely |
+| `CLAUDE.md` | How to work in this project: pointers and operational notes | Agents, freely |
 
 `CLAUDE.md` stays thin. It contains:
 
-- Links to `PROJECT_SPEC.md` and to the standards it says apply, with the instruction to read them before coding.
+- Links to `PROJECT_SPEC.md`, the product spec if there is one, and the standards the project spec says apply, with the instruction to read them before coding.
 - The commands to run the app, the checks, and mutation testing.
-- Operational notes for this repo: required environment variables, local setup, known quirks.
+- Operational notes for this project: required environment variables, local setup, known quirks.
 - Where tasks are tracked, and the scratchpad naming convention.
 - A reminder that every change ends with the change report.
 
 `CLAUDE.md` never contains invariants, tiers, or domain rules, and it does not restate the project spec or the standards. If an agent learns something that amounts to a domain rule, it proposes a project spec change instead of noting it in `CLAUDE.md`.
+
+### Repos with several projects
+
+For example, a personal media product might hold an auth gateway, a storage server, an encryption library, a music app, and a podcast app. Each is a project.
+
+- **Each project has its own directory.** It holds the project's `PROJECT_SPEC.md`, `README.md`, `CLAUDE.md`, `docs/`, and `agent-scratchpad/`, and the layout in the stack document starts there.
+- **Business logic stays in the project it belongs to.** A project can contain more than one program, such as a music app's import tool and its browser client, even if they run in separate containers. Its Applies section then says which program each project type or stack applies to.
+- **Shared code is a project of its own**, in its own directory beside the others, with its own spec. Projects never import code from inside another app.
+- **A project that uses another is its external consumer.** The project being used lists it under External consumers, which makes interface docs required.
+- **A product spec is optional.** `PRODUCT_SPEC.md` says what the product is, lists its projects and how they connect, and holds the invariants that span them, such as "only the gateway is reachable from the internet". It is approved and changed under the same rules as a project spec. Each project spec lists the product invariants it helps enforce, and how. A project spec can add to the product spec but not depart from it: if they conflict, stop and ask.
+- **Repo-wide configuration stays at the root** and covers every project: pre-commit, betterleaks, CI, and `CODEOWNERS`. The stack document says what else is shared, such as a lockfile.
+- **A root `README.md` or `CLAUDE.md` is optional.** It lists the projects and links to them, and holds no project's rules.
+- **Invariant IDs are unique within one spec.** Outside the project's directory, including in issues and PRs, write the project's name with the ID, as in `sandbox INV-4`. A product invariant always carries the product's name.
 
 ## Principles
 
@@ -240,9 +256,10 @@ repos:
   - repo: https://github.com/betterleaks/betterleaks
     rev: <exact release tag>
     hooks:
-      - id: betterleaks
+      - id: betterleaks-system
 ```
 
+- **betterleaks hook.** `betterleaks-system` runs the `betterleaks` binary on the `PATH`, so every place that runs the hook installs a pinned release and verifies its checksum. `rev` doesn't choose the binary's version: keep the two the same. The default `betterleaks` hook builds from Go source instead, which fails in the sandbox because the proxy blocks a host the build needs.
 - **betterleaks version.** Betterleaks is moving from v1 to v2. At project setup, pin the latest stable release, and confirm the hook and the CI command against that version's docs, since flags differ between major versions.
 - **betterleaks config.** The project owns its `.betterleaks.toml` instead of extending the upstream default, so the rule set only changes when someone reviews it. Scans in hooks and CI run without validation, so they make no network calls.
 - **False positives.** Add a filter to `.betterleaks.toml` with a comment giving the reason. Inline `betterleaks:allow` comments are allowed only in test fixtures. Either change appears in the change report.
@@ -329,6 +346,7 @@ Which behaviors have a model, and where it lives.
 - Egress allowlist: domains, if allowlisted
 - Ports: roles used, such as web 8000
 - Secrets: names and what each is for
+- State: the `/data` volume, or where it lives instead
 
 ## External consumers
 Who depends on this project's interfaces. Listing one makes interface docs required.
