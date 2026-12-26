@@ -157,7 +157,7 @@ Each principle has a rule, the reason for it, and what a reviewing agent checks.
 ```markdown
 ## Change report
 - Summary: one or two sentences
-- Issue: #N, or "none" during v0
+- Issue: Closes #N, or Part of #N if work remains, or "none" during v0
 - Tiers touched: T1 / T2 / T3, with module paths
 - Invariants affected: IDs, or "none"
 - Project spec changes: none, or the change and the user's approval
@@ -200,7 +200,7 @@ The reviewing agent looks first for these: loosened tests, invariants without pr
 - **Decisions.** One entry per decision: the date, what was decided, the alternatives considered, the reason, and the issue number if there is one.
 - **Interface docs.** Generated from code where the stack allows it. Either way, a test compares the documented interface with the code and fails on anything missing or extra. The stack document says how.
 - **CLI docs.** `docs/cli.md`, generated from each command's `--help` output by a committed script or build target. A test fails if the committed file differs from freshly generated output. The stack document names the command.
-- **Issues.** GitHub issues, managed through the `gh` CLI. Each issue gets its own branch and pull request, opened through gh, with the change report as the PR body. Commit messages and branch names include the issue number, as in `fix: reversal balance (#42)`.
+- **Issues.** GitHub issues, managed through the `gh` CLI. Each issue gets its own branch and pull request, opened through gh, with the change report as the PR body. Commit messages and branch names include the issue number, as in `fix: reversal balance (#42)`. The PR description puts the keyword directly before the number, as in `Closes #42`, so that GitHub closes the issue on merge. A PR that leaves work on the issue says `Part of #42` instead.
 - **Scratchpad files.** Name them `agent-scratchpad/<issue>-<slug>.md`, or `<date>-<slug>.md` before issues exist. Use this template:
 
 ```markdown
