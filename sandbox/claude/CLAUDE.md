@@ -12,4 +12,12 @@ after the task ends.
 - If sample data was provided, it is read only at `/task/data`. Treat it as
   public.
 - Never add, remove, or change labels starting with `agent:`.
+- Put choices the owner should confirm under the heading `Decisions for the owner`,
+  each with the options and a recommendation. A reviewer puts it in the review. An
+  implementer picks an option, builds it, and posts the section as one PR comment.
+- If the task turns out to need a change to what the project spec requires, and its
+  issue doesn't call for it, stop, even late in the work. Post what you found, the options, and a
+  recommendation on the issue. Don't open a PR for the abandoned work. If you
+  opened one in this task, close it with a link to the question. If you were given
+  an existing PR, leave it open and link to the question from it.
 - Docker is not available.
