@@ -9,7 +9,7 @@ Code is TypeScript everywhere. Node runs `.ts` files directly. Code that runs in
 | Concern | Default | Notes |
 | --- | --- | --- |
 | Runtime | Node 26 (Active LTS) | Version in `.node-version` and `engines` in `package.json` |
-| Packages | npm 12, pinned, with workspaces for repos with several projects | A committed `package-lock.json`. Node 26 bundles npm 11, so npm 12 is installed explicitly, see Dependencies |
+| Packages | npm 12, pinned, with workspaces for repos with several projects or programs | A committed `package-lock.json`. Node 26 bundles npm 11, so npm 12 is installed explicitly, see Dependencies |
 | Types | TypeScript 7 (`tsc`), plus TypeScript 6 for tools that need its API | Exact versions pinned. Three independent configs for core, Node, and browser code, see Type checking |
 | Node types | `@types/node` | Listed in `types` for Node code only |
 | Lint | ESLint with typescript-eslint | Type-aware rules, see Lint rules |
@@ -117,7 +117,7 @@ tests/
 dist/                 compiled browser code, gitignored
 ```
 
-A repo with several projects, or a project with several programs, uses npm workspaces, with one `package-lock.json` and `.npmrc` at the root. Each program and each shared library is a workspace package with its own `package.json` and `src/`. `core.md` says which of them share a project spec. Packages depend on shared code through the workspace, never through relative paths into its source.
+A repo with several projects, or a project with several programs, uses npm workspaces, with one `package-lock.json` and `.npmrc` at the root. Each program and each shared library is a workspace package with its own `package.json`, `src/`, `tests/`, and tool configs, laid out as above. A project with one program is itself the package. In a project with several, each program is a package in a subdirectory, such as `music/ingest/`, and the project's directory holds the files `core.md` lists for it. `core.md` also says what stays at the repo root. Packages depend on shared code through the workspace, never through relative paths into its source.
 
 ## Type checking
 
@@ -323,7 +323,7 @@ HEALTHCHECK CMD ["node", "-e", "fetch('http://127.0.0.1:8000/health').then(r => 
 CMD ["node", "src/main.ts"]
 ```
 
-**A project in a workspace** is built from the repo root, so the image gets the root lockfile and the shared packages it depends on:
+**A project in a workspace** is built from the repo root, so the image gets the root lockfile and the shared packages it depends on. `<project>` and `<shared>` are package paths, such as `music/ingest`:
 
 ```dockerfile
 FROM node:26-slim@sha256:<digest>
