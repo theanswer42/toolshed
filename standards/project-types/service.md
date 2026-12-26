@@ -6,7 +6,7 @@ A service is an app that runs as a long-lived server in a container, deployed by
 
 ### S1. Production means the container
 
-**Rule.** A build produces a container image, and running the app with real data means running that image, never running the code on the host. The image meets the container contract below: configuration from environment variables, secrets from files, state only in one data volume, logs to stdout, a health endpoint, and fixed ports. Each project ships a `compose.yaml` that declares everything the app needs from its environment, including its network tier. Supplying values, storage, and host ports is the runner's job, a separate project outside these standards. Changes to the network tier, container privileges, or secrets are T1.
+**Rule.** A build produces a container image, and running the app with real data means running that image, never running the code on the host. The image meets the container contract below: configuration from environment variables, secrets from files, local state only in one data volume, logs to stdout, a health endpoint, and fixed ports. Each project ships a `compose.yaml` that declares everything the app needs from its environment, including its network tier. Supplying values, storage, and host ports is the runner's job, a separate project outside these standards. Changes to the network tier, container privileges, or secrets are T1.
 
 **Why.** Containers isolate apps from each other and from the host, and the artifact that is tested is the one that runs. Because the app only declares its needs, the runner can change, or move to the cloud, without changing the app.
 
@@ -24,9 +24,9 @@ This section defines what an app's image must do. How containers are started, wh
 
 **Runtime behavior.**
 
-- All state lives under `/data`, mounted as a named volume. The root filesystem is read-only, with `/tmp` as tmpfs.
+- All local state lives under `/data`, mounted as a named volume. A service that has none follows Services without local state below. The root filesystem is read-only, with `/tmp` as tmpfs.
 - Logs go to stdout as JSON lines, as described under Logging below. The app never writes log files.
-- `GET /health` returns 200 once migrations have run and the database opens. It checks nothing external.
+- `GET /health` returns 200 once the app is ready to serve. If it has a database, that means migrations have run and the database opens. It checks nothing external, because restarting the container wouldn't fix an outage elsewhere.
 - The app shuts down cleanly on SIGTERM, finishing in-flight requests.
 
 **Ports.** Each container has its own network namespace, so every app uses the same fixed ports inside its container. The runner maps them to host ports.
@@ -78,6 +78,13 @@ volumes:
 
 - A test parses `compose.yaml` and the settings class and fails if the app reads a setting the manifest does not declare, or the manifest declares one the app does not read.
 - Backup and restore of the data volume are documented in the README until the runner takes them over.
+
+**Services without local state.** A service may keep all its state in an external store, such as S3.
+
+- It has no `/data`, no `DATA_DIR`, and no volume in `compose.yaml`. Leave those lines out of the stack document's Dockerfile and the manifest above.
+- Anything it holds in memory or `/tmp` can be lost at any restart without losing data.
+- The store is an external service: the rules in `core.md` apply, and the network tier allows its domains.
+- The project spec's Runtime section says where the state lives, and the README says how it is backed up and restored.
 
 ## Configuration
 
