@@ -186,11 +186,13 @@ Each principle has a rule, the reason for it, and what a reviewing agent checks.
 
 ### Agent roles
 
-**Coding agent.** Read the project spec and the task's issue before writing code. Start the task's scratchpad file. Write or update properties before the implementation for T1 and T2 work. Stop and ask when a task needs an invariant that does not exist. Stop and ask before building anything that runs outside a request, such as a background job, scheduler, polling loop, or long-running worker: these standards do not cover them yet. Before finishing, update the README and interface docs as needed, promote durable scratchpad content, and end with the change report.
+**Coding agent.** Read the project spec and the task's issue before writing code. Start the task's scratchpad file. Write or update properties before the implementation for T1 and T2 work. Stop and ask when a task needs an invariant that does not exist, or a change to what the project spec requires that its issue doesn't call for. This holds even late in the implementation: abandon the work and ask on the issue. Redoing the work after the design is settled is cheaper than refactoring work built on the wrong one. Stop and ask before building anything that runs outside a request, such as a background job, scheduler, polling loop, or long-running worker: these standards do not cover them yet. Before finishing, update the README and interface docs as needed, promote durable scratchpad content, and end with the change report.
 
 **Reviewing agent.** Verify the change against the project spec and the standards that apply. Rerun the checks instead of trusting the report. Return pass or fail per principle with evidence. Do not comment on style that the tools already enforce.
 
 The reviewing agent looks first for these: loosened tests, invariants without properties, domain logic in the shell, changed check configuration, and modules placed in too low a tier.
+
+**Raising decisions.** Ask the user only when the answer changes what gets merged and the project spec, the standards, and the issue don't settle it. Otherwise decide, and say so in the PR. When a coding agent does ask about a choice that doesn't change what the project spec requires, it doesn't wait: it picks the option it thinks is best, builds it, and asks the user to confirm in a PR comment. It may decline a non-blocking review comment by giving its reason in the thread. If it disputes a finding that a principle fails, it asks the user to decide instead of arguing with the reviewer.
 
 ## Supporting rules
 
@@ -345,7 +347,7 @@ Each deviation with its reason.
 
 ### Changing the project spec
 
-The order is always the same: the agent proposes, the user approves, then the spec changes, then the properties, then the code. Each change gets a line in the change log.
+The order is always the same: the agent proposes, the user approves, then the spec changes, then the properties, then the code. Each change gets a line in the change log. When the issue already calls for the spec change, the agent may make it in the PR, and the user's approval of the PR approves the exact wording. The same goes for wording fixes that change no rule.
 
 Three events trigger a proposal:
 
