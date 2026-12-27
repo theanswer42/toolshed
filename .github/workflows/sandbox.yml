@@ -7,6 +7,8 @@ on:
       - "sandbox/**"
       - ".pre-commit-config.yaml"
       - ".betterleaks.toml"
+      - "Makefile"
+      - "scripts/**"
       - ".github/workflows/sandbox.yml"
   push:
     branches: [main]
@@ -14,6 +16,8 @@ on:
       - "sandbox/**"
       - ".pre-commit-config.yaml"
       - ".betterleaks.toml"
+      - "Makefile"
+      - "scripts/**"
       - ".github/workflows/sandbox.yml"
 
 permissions:
@@ -35,6 +39,10 @@ jobs:
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - name: pre-commit (shellcheck, shfmt, betterleaks on the tree)
         run: uvx pre-commit@4.7.0 run --all-files --show-diff-on-failure
+      - name: The secret-scan hooks refuse what they should
+        run: |
+          uv tool install pre-commit==4.7.0
+          make test
       - name: betterleaks on every commit in the PR
         if: github.event_name == 'pull_request'
         run: |

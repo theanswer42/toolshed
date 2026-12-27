@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# check-setup: fail unless this clone's secret scan is ready to run, so that a
+# missing git hook is noticed. `make lint` runs it first.
+#
+#   check-setup [--tools-only] [PRE_COMMIT_COMMAND...]
+#
+# Checks that pre-commit runs, that betterleaks is the version pinned in
+# .pre-commit-config.yaml, and that the pre-commit and pre-push hooks are
+# installed. --tools-only skips the hooks. Exit status: 0 ready, 1 not ready.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+hooks=1
+if [[ ${1:-} == --tools-only ]]; then
+	hooks=0
+	shift
+fi
+(($#)) || set -- pre-commit
+
+problems=0
+problem() {
+	echo "check-setup: $*" >&2
+	problems=$((problems + 1))
+}
+
+"$@" --version >/dev/null 2>&1 || problem "'$*' does not run. Install pre-commit."
+
+pinned=$(awk '/betterleaks\/betterleaks/{f=1} f&&/rev:/{print $2; exit}' .pre-commit-config.yaml | sed 's/^v//')
+installed=$(betterleaks version 2>/dev/null) || installed=
+[[ -n $pinned ]] || problem "no betterleaks version is pinned in .pre-commit-config.yaml."
+if [[ -z $installed ]]; then
+	problem "betterleaks is not installed. Install version $pinned."
+elif [[ $installed != "$pinned" ]]; then
+	problem "betterleaks is version $installed, but $pinned is pinned."
+fi
+
+if ((hooks)); then
+	for hook in pre-commit pre-push; do
+		# --git-path follows core.hooksPath and works in worktrees.
+		path=$(git rev-parse --git-path "hooks/$hook")
+		if [[ ! -x $path ]] || ! grep -q -- "--hook-type=$hook" "$path"; then
+			problem "the $hook hook is not installed. Run 'make setup'."
+		fi
+	done
+fi
+
+((problems == 0))

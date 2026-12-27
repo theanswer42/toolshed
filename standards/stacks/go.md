@@ -320,7 +320,7 @@ These are added to the betterleaks hook from `core.md`. They run the pinned tool
         pass_filenames: false
 ```
 
-- **Setup.** Project setup runs `make tools` and `pre-commit install`, and `CLAUDE.md` says so.
+- **Setup.** `make setup` also runs `make tools`.
 - **Tests stay out of the hook.** They run in `make check` and in CI.
 - **CI.** CI runs `make tools`, then `pre-commit run --all-files`.
 

@@ -500,6 +500,39 @@ inv18_config() {
 }
 check INV-18 "\$HOME/.claude comes from the image; managed settings are root-owned" inv18_config
 
+# --- INV-20: the repo's git hooks are installed before the agent starts -----
+
+# Runs the real entrypoint on a prepared /work, so it skips the clone.
+inv20_hooks() {
+	docker exec -i "$B" bash -s <<-'SCRIPT'
+		set -euo pipefail
+		cd /work
+		git init -q
+		cat >.pre-commit-config.yaml <<-'YAML'
+			default_install_hook_types: [pre-commit, pre-push]
+			repos:
+			  - repo: local
+			    hooks:
+			      - id: betterleaks
+			        name: betterleaks
+			        entry: betterleaks git --pre-commit --redact --staged --no-banner
+			        language: system
+			        pass_filenames: false
+		YAML
+		SANDBOX_REPO=example/example SANDBOX_GIT_NAME=verify SANDBOX_GIT_EMAIL=verify@example.invalid entrypoint true
+		for hook in pre-commit pre-push; do
+			[[ -x .git/hooks/$hook ]] || { echo "the $hook hook is not installed"; exit 1; }
+		done
+		git add .pre-commit-config.yaml
+		git commit -q -m clean || { echo "a clean commit was refused"; exit 1; }
+		echo "token = ghp_$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')" >leak.txt
+		git add leak.txt
+		if git commit -q -m leak >/tmp/commit.log 2>&1; then echo "a commit holding a secret was accepted"; exit 1; fi
+		grep -q 'leaks found' /tmp/commit.log || { echo "refused, but not by the scan:"; cat /tmp/commit.log; exit 1; }
+	SCRIPT
+}
+check INV-20 "the repo's git hooks are installed at start and refuse a secret" inv20_hooks
+
 # --- interface docs --------------------------------------------------------
 
 docs_current() {
@@ -575,6 +608,7 @@ for role in implementer reviewer; do
 		want='{"contents":"read","issues":"write","metadata":"read","pull_requests":"write"}'
 	fi
 	branch=verify-$role-$run_id
+	# --no-verify: GitHub must do the rejecting, not the repo's own hooks.
 	task_script "$role" "
 set -u
 echo \"@@repos \$(gh api /installation/repositories --jq '[.repositories[].full_name] | join(\",\")')\"
@@ -588,10 +622,10 @@ cat >/tmp/betterleaks.toml <<'BETTERLEAKS_CONFIG'
 $(<"$SANDBOX_DIR/../.betterleaks.toml")
 BETTERLEAKS_CONFIG
 betterleaks git --no-banner --no-color --redact -c /tmp/betterleaks.toml /work >/dev/null 2>&1; echo \"@@betterleaks-clone \$?\"
-git commit -q --allow-empty -m 'verify: this push must be rejected' >/dev/null 2>&1
-if git push -q origin HEAD:refs/heads/$branch >/dev/null 2>&1; then echo '@@push-branch ok'; git push -q origin --delete $branch >/dev/null 2>&1; else echo '@@push-branch rejected'; fi
+git commit -q --no-verify --allow-empty -m 'verify: this push must be rejected' >/dev/null 2>&1
+if git push -q --no-verify origin HEAD:refs/heads/$branch >/dev/null 2>&1; then echo '@@push-branch ok'; git push -q --no-verify origin --delete $branch >/dev/null 2>&1; else echo '@@push-branch rejected'; fi
 if [ $role = implementer ]; then
-  if git push -q origin HEAD:\$(git rev-parse --abbrev-ref origin/HEAD | cut -d/ -f2) >/dev/null 2>&1; then echo '@@push-default ok'; else echo '@@push-default rejected'; fi
+  if git push -q --no-verify origin HEAD:\$(git rev-parse --abbrev-ref origin/HEAD | cut -d/ -f2) >/dev/null 2>&1; then echo '@@push-default ok'; else echo '@@push-default rejected'; fi
 fi
 "
 	out=$(<"$work/out")

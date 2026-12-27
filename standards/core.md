@@ -36,7 +36,7 @@ Four files guide the work, and each has one job. Keeping them apart stops domain
 `CLAUDE.md` stays thin. It contains:
 
 - Links to `PROJECT_SPEC.md`, the product spec if there is one, and the standards the project spec says apply, with the instruction to read them before coding.
-- The commands to run the app, the checks, and mutation testing.
+- The commands to set up a clone (`make setup`), run the app and the checks, and run mutation testing.
 - Operational notes for this project: required environment variables, local setup, known quirks.
 - Where tasks are tracked, and the scratchpad naming convention.
 - A reminder that every change ends with the change report.
@@ -143,7 +143,7 @@ Each principle has a rule, the reason for it, and what a reviewing agent checks.
 
 ### 10. Mechanical rules live in tools
 
-**Rule.** If a linter, type checker, or CI step can enforce a rule, configure it there. Fast checks run twice: as pre-commit hooks for local feedback, and again in CI, which is authoritative. Never bypass hooks with `--no-verify`, and never disable or loosen a check to make a change pass. A false positive is resolved with an allowlist entry that states its reason. Any change to check configuration, including allowlists and tool versions, is treated as T1.
+**Rule.** If a linter, type checker, or CI step can enforce a rule, configure it there. Fast checks run twice: as pre-commit hooks for local feedback, and again in CI, which is authoritative. Never bypass hooks, with `--no-verify` or by changing `core.hooksPath`, and never disable or loosen a check to make a change pass. A false positive is resolved with an allowlist entry that states its reason. Any change to check configuration, including allowlists and tool versions, is treated as T1.
 
 **Why.** Tool-enforced rules do not depend on an agent remembering them, and they keep this document short.
 
@@ -255,8 +255,26 @@ These rules apply to any project that calls an external service. The stack docum
 
 pre-commit runs the fast checks before every commit. Every repo runs betterleaks from its own repository, pinned to a release tag. The stack document adds the language's own hooks.
 
+Git doesn't install hooks when a repo is cloned, so every repo has a root `Makefile` with these targets:
+
+- **`make setup`** checks that the pinned tools are there and installs the hooks. Run it before the first commit in a clone.
+- **`make lint`** fails if the tools or hooks are missing, then runs `pre-commit run --all-files`. Agents run it before opening a PR.
+
+This repo's [`Makefile`](../Makefile) and [`scripts/`](../scripts/) are the reference: `check-setup` is the test for missing tools and hooks, and `scan-push` is the push scan below. Copy both scripts.
+
 ```yaml
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
 repos:
+  - repo: local
+    hooks:
+      - id: scan-push
+        name: Detect secrets in unpushed commits
+        entry: scripts/scan-push
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
   - repo: https://github.com/betterleaks/betterleaks
     rev: <exact release tag>
     hooks:
@@ -264,11 +282,12 @@ repos:
         args: [--config, .betterleaks.toml]
 ```
 
+- **Push scan.** A secret has to be caught before it is pushed, because after that it is public. `scan-push` scans every commit the remote doesn't have, which catches one made before `make setup` or with `--no-verify`.
 - **betterleaks hook.** `betterleaks-system` runs the `betterleaks` binary on the `PATH`, so every place that runs the hook installs a pinned release and verifies its checksum. `rev` doesn't choose the binary's version: keep the two the same. The default `betterleaks` hook builds from Go source instead, which fails in the sandbox because the proxy blocks a host the build needs.
 - **betterleaks version.** Betterleaks is moving from v1 to v2. At project setup, pin the latest stable release, and confirm the hook and the CI command against that version's docs, since flags differ between major versions.
 - **betterleaks config.** The project owns its `.betterleaks.toml` instead of extending the upstream default, so the rule set only changes when someone reviews it. Pass it with `--config` in the hook and in CI, because betterleaks doesn't load it by default. Scans in hooks and CI run without validation, so they make no network calls.
 - **False positives.** Add a filter to `.betterleaks.toml` with a comment giving the reason. Inline `betterleaks:allow` comments are allowed only in test fixtures. Either change appears in the change report.
-- **CI.** CI installs the pinned betterleaks binary and runs `pre-commit run --all-files`, then a betterleaks scan of every commit in the PR. The commit scan catches a secret added in one commit and removed in a later one, which the final diff hides.
+- **CI.** CI has no hooks to check for, so it doesn't use `make lint`. It installs the pinned betterleaks binary and runs `pre-commit run --all-files`, then a betterleaks scan of every commit in the PR. The commit scan catches a secret added in one commit and removed in a later one, which the final diff hides.
 - **If a secret is committed.** Rotate it first. Removing it from history comes second, because the credential may already have been copied.
 
 ## Starting a new project

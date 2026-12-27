@@ -85,14 +85,16 @@ Stage 1 is done: `task <owner/repo> --role implementer|reviewer` starts a harden
    docker compose -f sandbox/compose.yaml --profile task build
    ```
    Rebuild after changing anything under `image/`, `claude/` or `egress/`.
-7. **Hooks.** For this repo, install pre-commit and the pinned betterleaks binary, then install the hooks:
+7. **Hooks.** Install pre-commit and betterleaks at their pinned versions, with `~/.local/bin` on your `PATH`:
    ```sh
-   uv tool install pre-commit==4.7.0
+   curl -fsSL -o /tmp/pre-commit https://github.com/pre-commit/pre-commit/releases/download/v4.7.0/pre-commit-4.7.0.pyz
    curl -fsSL -o /tmp/bl.tgz https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_linux_x64.tar.gz
-   echo "c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e  /tmp/bl.tgz" | sha256sum -c
-   tar -C ~/.local/bin -xzf /tmp/bl.tgz betterleaks
-   pre-commit install
+   sha256sum -c <<'EOF' && install -Dm755 /tmp/pre-commit ~/.local/bin/pre-commit && tar -C ~/.local/bin -xzf /tmp/bl.tgz betterleaks
+   393488513aed286d7a5a978a1fe79b2f5a8802927242a2d241ff10c1a8e8c885  /tmp/pre-commit
+   c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e  /tmp/bl.tgz
+   EOF
    ```
+   Then run `make setup` in each clone of this repo. `make lint` fails until you have.
 
 Use a throwaway public repo for the first runs.
 
@@ -144,3 +146,4 @@ sandbox/tests/mutate --online owner/repo        # plus the token mutations
 - **2026-11-24: one stage 1 exit code.** Every failure before the shell starts exits 64. After that, `task` exits with the shell's status. Stage 2 adds the outcome codes.
 - **2026-12-25: a mint that times out can orphan a token** (#13). `api()` gives up after 30 s, so the mint POST can time out after GitHub has already minted the token. `cleanup()` can't revoke it, because `token.curl` is only written once the response is parsed. The token is scoped to one repo and the role's permissions, expires within an hour, and never reaches a container, because the partial response is removed with the task directory. Accepted. Without a timeout, a stalled connection would hang `task` forever.
 - **2026-12-25: small choices don't stop a task, design problems do** (#28). An implementer picks an option, builds it, and lists it under `Decisions for the owner`, because changing a local choice later is cheap. When it finds the task needs a spec change the issue doesn't call for, it abandons the work and asks on the issue, because redoing the work is cheaper than refactoring work built on the wrong design. The alternatives were stopping for every question, which wastes runs on small choices, and proposing spec changes inside the PR, which builds on a design you haven't agreed to.
+- **2026-12-27: secret scans are set up per repo, and `make lint` checks for them** (#40). `make setup` installs a commit hook and a push hook, and `make lint` fails without them. The entry point installs them in task containers. The alternative was one hooks directory for the whole machine through `core.hooksPath`. It can't be forgotten, but it would run other repos' pre-commit configs, which are their code, and it adds a tool to maintain.

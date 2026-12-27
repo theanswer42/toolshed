@@ -256,7 +256,7 @@ repos:
         pass_filenames: false
 ```
 
-- **Setup.** pre-commit is a dev dependency. Project setup runs `uv run pre-commit install`, and `CLAUDE.md` says so.
+- **Setup.** pre-commit is a dev dependency. The `Makefile` sets `PRE_COMMIT = uv run pre-commit`, so `make setup` and `make lint` use it.
 - **Tests stay out of the hook.** pytest and mutmut are too slow for every commit. They run in `make check` and in CI.
 - **CI.** CI runs `uv run pre-commit run --all-files` in place of the plain `pre-commit` command in `core.md`.
 - **Ruff security rules.** Add `"S"` to ruff's `extend-select`. That catches hardcoded passwords and other common security mistakes. Tests may ignore `S101`, which flags `assert`.

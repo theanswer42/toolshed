@@ -377,6 +377,7 @@ These are added to the betterleaks hook from `core.md`. They run the project's o
         pass_filenames: false
 ```
 
+- **Setup.** `make setup` also runs `npm ci`.
 - **CI.** CI installs the pinned npm, runs `npm ci`, then `pre-commit run --all-files`.
 
 ## Required checks

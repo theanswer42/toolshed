@@ -1,7 +1,20 @@
 # Fast checks before every commit (principle 10). CI runs the same hooks and
 # is authoritative. Hook versions are pinned; changing them is T1.
-# Setup: uv tool install pre-commit==4.7.0 && pre-commit install
+# Setup: `make setup`. `make lint` fails until that has been run.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
 repos:
+  - repo: local
+    hooks:
+      # Catches commits the staged scan below never saw: made before the hooks
+      # were installed, or with --no-verify.
+      - id: scan-push
+        name: Detect secrets in unpushed commits
+        entry: scripts/scan-push
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
   - repo: https://github.com/betterleaks/betterleaks
     rev: v1.10.1
     hooks:
