@@ -54,7 +54,7 @@ For example, a personal media product might hold an auth gateway, a storage serv
 - **Code shared between projects is a project of its own**, in its own directory beside the others, with its own spec. Code shared only by one project's programs stays in that project. A project never imports code from another project unless that project is a shared library.
 - **A project that uses another is its external consumer.** The project being used lists it under External consumers, which makes interface docs required.
 - **A product spec is optional.** `PRODUCT_SPEC.md` says what the product is, lists its projects and how they connect, and holds the invariants that span them, such as "only the gateway is reachable from the internet". It is approved and changed under the same rules as a project spec. Each project spec lists the product invariants it helps enforce, and how. A project spec can add to the product spec but not depart from it: if they conflict, stop and ask.
-- **Repo-wide configuration stays at the root**, even where a stack document's layout shows it in the project: pre-commit, betterleaks, CI, and `CODEOWNERS`. pre-commit runs every hook from the repo root, so a project's own hooks change to its directory first, and use `files:` to run only when that project changes. Each project keeps its own lockfile unless the stack document says it is shared.
+- **Repo-wide configuration stays at the root**, even where a stack document's layout shows it in the project: the `Makefile`, git hooks, betterleaks, CI, and `CODEOWNERS`. The root `make setup` and `make lint` run each project's own setup and lint. Each project keeps its own lockfile unless the stack document says it is shared.
 - **A task that spans projects, or belongs to none**, keeps its scratchpad file in `agent-scratchpad/` at the repo root.
 - **A root `README.md` or `CLAUDE.md` is optional.** It lists the projects and links to them, and holds no project's rules.
 - **Invariant IDs are unique within one spec.** Outside the project's directory, including in issues and PRs, write the project's name with the ID, as in `sandbox INV-4`. A product invariant always carries the product's name.
@@ -143,7 +143,7 @@ Each principle has a rule, the reason for it, and what a reviewing agent checks.
 
 ### 10. Mechanical rules live in tools
 
-**Rule.** If a linter, type checker, or CI step can enforce a rule, configure it there. Fast checks run twice: as pre-commit hooks for local feedback, and again in CI, which is authoritative. Never bypass hooks, with `--no-verify` or by changing `core.hooksPath`, and never disable or loosen a check to make a change pass. A false positive is resolved with an allowlist entry that states its reason. Any change to check configuration, including allowlists and tool versions, is treated as T1.
+**Rule.** If a linter, type checker, or CI step can enforce a rule, configure it there. Fast checks run twice: with `make lint` before a PR is opened, and again in CI, which is authoritative. Never bypass hooks, with `--no-verify` or by changing `core.hooksPath`, and never disable or loosen a check to make a change pass. A false positive is resolved with an allowlist entry that states its reason. Any change to check configuration, including allowlists and tool versions, is treated as T1.
 
 **Why.** Tool-enforced rules do not depend on an agent remembering them, and they keep this document short.
 
@@ -251,43 +251,30 @@ These rules apply to any project that calls an external service. The stack docum
 - Checks that run against the real system, such as a container smoke run or a shell project's `verify` script, are separate commands, outside the test suite. They reach only what the check needs, and the change report says which of them ran.
 - Any new external service needs a project spec change. For a service, it also changes the network tier or egress allowlist.
 
-### Pre-commit and secret scanning
+### Setup, lint and secret scanning
 
-pre-commit runs the fast checks before every commit. Every repo runs betterleaks from its own repository, pinned to a release tag. The stack document adds the language's own hooks.
+Git doesn't turn on a repo's hooks when it is cloned, so every repo has a root `Makefile` with these targets:
 
-Git doesn't install hooks when a repo is cloned, so every repo has a root `Makefile` with these targets:
+- **`make setup`** installs the tools the repo needs and turns on its git hooks. Run it before the first commit in every clone and worktree.
+- **`make lint`** fails if the tools or hooks are missing, then runs every linter, format check, and type check. Agents run it before opening a PR.
 
-- **`make setup`** checks that the pinned tools are there and installs the hooks. Run it before the first commit in a clone.
-- **`make lint`** fails if the tools or hooks are missing, then runs `pre-commit run --all-files`. Agents run it before opening a PR.
+**Tools.** A repo installs what it needs inside itself and asks for as little as possible on the machine.
 
-This repo's [`Makefile`](../Makefile) and [`scripts/`](../scripts/) are the reference: `check-setup` is the test for missing tools and hooks, and `scan-push` is the push scan below. Copy both scripts.
+- Linters and other dev tools come from the project's own package manager, such as `uv` or `npm`, pinned by its lockfile.
+- A tool the package manager can't provide, such as betterleaks, goes in `.bin/` at the repo root, which is git-ignored. `make setup` downloads a pinned release and verifies its checksum. Never install it in a shared place such as `~/.local/bin`, where repos that need different versions conflict.
+- Before adding a tool, check whether a short script or a feature of a tool already in use does the job.
 
-```yaml
-default_install_hook_types: [pre-commit, pre-push]
-default_stages: [pre-commit]
-repos:
-  - repo: local
-    hooks:
-      - id: scan-push
-        name: Detect secrets in unpushed commits
-        entry: scripts/scan-push
-        language: system
-        stages: [pre-push]
-        always_run: true
-        pass_filenames: false
-  - repo: https://github.com/betterleaks/betterleaks
-    rev: <exact release tag>
-    hooks:
-      - id: betterleaks-system
-        args: [--config, .betterleaks.toml]
-```
+**Hooks.** They are plain scripts in `githooks/`, and `make setup` runs `git config core.hooksPath githooks`, which affects only that clone. They only scan for secrets, because a pushed secret can't be taken back. Linting stays in `make lint` and CI.
 
-- **Push scan.** A secret has to be caught before it is pushed, because after that it is public. `scan-push` scans every commit the remote doesn't have, which catches one made before `make setup` or with `--no-verify`.
-- **betterleaks hook.** `betterleaks-system` runs the `betterleaks` binary on the `PATH`, so every place that runs the hook installs a pinned release and verifies its checksum. `rev` doesn't choose the binary's version: keep the two the same. The default `betterleaks` hook builds from Go source instead, which fails in the sandbox because the proxy blocks a host the build needs.
-- **betterleaks version.** Betterleaks is moving from v1 to v2. At project setup, pin the latest stable release, and confirm the hook and the CI command against that version's docs, since flags differ between major versions.
-- **betterleaks config.** The project owns its `.betterleaks.toml` instead of extending the upstream default, so the rule set only changes when someone reviews it. Pass it with `--config` in the hook and in CI, because betterleaks doesn't load it by default. Scans in hooks and CI run without validation, so they make no network calls.
+- **`pre-commit`** scans the staged changes.
+- **`pre-push`** scans every commit being pushed that the remote doesn't have. It catches a commit made before `make setup` or with `--no-verify`.
+
+This repo is the reference. Copy [`githooks/`](../githooks/), and `install-tools`, `check-setup`, and `tools.txt` from [`scripts/`](../scripts/), then edit `tools.txt`, which pins what goes in `.bin/`.
+
+- **betterleaks version.** Betterleaks is moving from v1 to v2. At project setup, pin the latest stable release, and confirm the hooks and the CI command against that version's docs, since flags differ between major versions.
+- **betterleaks config.** The project owns its `.betterleaks.toml` instead of extending the upstream default, so the rule set only changes when someone reviews it. Pass it with `--config` in the hooks and in CI, because betterleaks doesn't load it by default. Scans in hooks and CI run without validation, so they make no network calls.
 - **False positives.** Add a filter to `.betterleaks.toml` with a comment giving the reason. Inline `betterleaks:allow` comments are allowed only in test fixtures. Either change appears in the change report.
-- **CI.** CI has no hooks to check for, so it doesn't use `make lint`. It installs the pinned betterleaks binary and runs `pre-commit run --all-files`, then a betterleaks scan of every commit in the PR. The commit scan catches a secret added in one commit and removed in a later one, which the final diff hides.
+- **CI.** CI runs `make setup` and `make lint`, then a betterleaks scan of every commit in the PR. The commit scan catches a secret added in one commit and removed in a later one, which the final diff hides.
 - **If a secret is committed.** Rotate it first. Removing it from history comes second, because the credential may already have been copied.
 
 ## Starting a new project

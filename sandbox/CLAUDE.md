@@ -8,8 +8,8 @@ Read `PROJECT_SPEC.md` and the standards its Applies section lists (`../standard
 - Offline checks: `sandbox/verify`
 - Checks with real tokens: `sandbox/verify --online <owner/repo>` (needs the user's config and secrets)
 - Show each check fails without its protection: `sandbox/tests/mutate [--online <owner/repo>]`
-- Before the first commit in a clone: `make setup`, which installs the git hooks
-- Lint: `make lint` (shellcheck, shfmt). It fails if the hooks aren't installed
+- Before the first commit in a clone: `make setup`, which installs the pinned tools into `.bin/` and turns on the git hooks
+- Lint: `make lint` (shellcheck, shfmt). It fails until `make setup` has run
 - Test the secret-scan hooks: `make test`
 - After changing `task --help`: `sandbox/docs/generate-cli`
 - Pins with newer releases: `sandbox/check-updates` (exit 1 means updates are available)

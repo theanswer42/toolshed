@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-hooks: show that the secret-scan hooks and check-setup refuse what they
-# should, using this repo's real config in throwaway repos. Needs pre-commit
-# and betterleaks. The first run downloads the hook environments.
+# should, using this repo's real config in throwaway repos. Needs `make
+# setup` to have run here: the clones copy .bin/ instead of downloading it.
 #
 #   test-hooks          exit status: the number of failed cases
 #
@@ -43,31 +43,19 @@ new_clone() {
 	rm -rf "$tmp/remote" "$tmp/seed" "$tmp/clone"
 	git init -q --bare "$tmp/remote"
 	git init -q "$tmp/seed"
-	cp -r "$repo/Makefile" "$repo/scripts" "$repo/.pre-commit-config.yaml" "$repo/.betterleaks.toml" "$tmp/seed/"
+	cp -r "$repo/Makefile" "$repo/scripts" "$repo/githooks" "$repo/.gitignore" "$repo/.betterleaks.toml" "$tmp/seed/"
 	git -C "$tmp/seed" add .
 	git -C "$tmp/seed" commit -q -m seed
 	git -C "$tmp/seed" push -q "$tmp/remote" main
 	git clone -q "$tmp/remote" "$tmp/clone"
 	cd "$tmp/clone" || exit 1
 }
+# setup: make setup, with the tools already downloaded.
+setup() { cp -r "$repo/.bin" . && make setup; }
 commit_secret() {
 	secret >leak.txt
 	git add leak.txt
 	git commit -m secret "$@"
-}
-# without TOOL COMMAND...: run COMMAND with TOOL missing from PATH.
-without() {
-	local tool=$1 dir f
-	shift
-	local bin=$tmp/without-$tool
-	mkdir -p "$bin"
-	local IFS=:
-	for dir in $PATH; do
-		for f in "$dir"/*; do
-			[[ -x $f && ${f##*/} != "$tool" && ! -e $bin/${f##*/} ]] && ln -s "$f" "$bin/${f##*/}"
-		done
-	done
-	PATH=$bin "$@"
 }
 # The previous case was refused because the scan found something, and the
 # secret was not printed.
@@ -77,48 +65,68 @@ found_and_redacted() {
 
 new_clone
 expect refused "make lint before make setup" make lint
-expect ok "make setup" make setup
+expect ok "make setup" setup
 expect ok "make lint after make setup" make lint
 expect refused "commit a secret" commit_secret
 expect ok "  the scan found it and did not print it" found_and_redacted
-expect refused "commit with betterleaks missing" without betterleaks git commit -m x --allow-empty
-expect refused "make lint with betterleaks missing" without betterleaks make lint
-mkdir "$tmp/other-version"
-printf '#!/bin/sh\necho 0.0.1\n' >"$tmp/other-version/betterleaks"
-chmod +x "$tmp/other-version/betterleaks"
-expect refused "make lint with another betterleaks version" env PATH="$tmp/other-version:$PATH" make lint
-chmod -x .git/hooks/pre-push
+echo fine >leak.txt
+git add leak.txt
+git commit -q -m fine >/dev/null 2>&1
+secret >leak.txt
+expect refused "commit a secret with git commit -a" git commit -a -m secret
+expect ok "  the scan found it and did not print it" found_and_redacted
+git checkout -q leak.txt
+
+echo "0.0.1 0" >.bin/.betterleaks
+expect refused "make lint with another betterleaks version" make lint
+cp "$repo/.bin/.betterleaks" .bin/
+chmod -x githooks/pre-push
 expect refused "make lint with a hook that isn't executable" make lint
-chmod +x .git/hooks/pre-push
+chmod +x githooks/pre-push
+git config core.hooksPath elsewhere
+expect refused "make lint with git using other hooks" make lint
+git config core.hooksPath githooks
+printf '#!/bin/sh\nexit 127\n' >.bin/betterleaks
+expect refused "commit when betterleaks can't run" git commit -m x --allow-empty
+rm .bin/betterleaks
+expect refused "make lint with betterleaks missing" make lint
+sed -i 's/^\(betterleaks [^ ]* \)[0-9a-f]*/\1'"$(printf '0%.0s' {1..64})"'/' scripts/tools.txt
+expect refused "make setup with a download that fails its checksum" make setup
+expect refused "  nothing was installed" test -e .bin/betterleaks
+git checkout -q scripts/tools.txt
 
 git worktree add -q "$tmp/clone/wt" -b wt
 cd wt || exit 1
-expect ok "make lint in a worktree" make lint
+expect refused "make lint in a new worktree" make lint
+expect refused "commit in a new worktree, with no betterleaks anywhere" env PATH=/usr/bin:/bin git commit -m x --allow-empty
+setup >/dev/null 2>&1
+expect ok "make lint in a worktree after make setup" make lint
 expect refused "commit a secret in a worktree" commit_secret
+expect ok "  the scan found it and did not print it" found_and_redacted
 
 new_clone
 commit_secret >/dev/null
 git rm -q leak.txt
 git commit -q -m "remove it"
-make setup >/dev/null 2>&1
+setup >/dev/null 2>&1
 expect refused "push a secret committed before make setup and removed later" git push origin main
 expect ok "  the scan found it and did not print it" found_and_redacted
+expect refused "push it to a URL instead of a named remote" git push "$tmp/remote" main
 
 new_clone
-make setup >/dev/null 2>&1
-commit_secret --no-verify >/dev/null 2>&1
-expect refused "push a secret committed with --no-verify" git push origin main
-
-new_clone
-make setup >/dev/null 2>&1
-git checkout -q -b clean
-git commit -q --allow-empty -m clean >/dev/null 2>&1
+setup >/dev/null 2>&1
+git branch clean
 git checkout -q -b leaky
 commit_secret --no-verify >/dev/null 2>&1
+expect refused "push a secret committed with --no-verify" git push origin leaky
 expect refused "push two branches, with the secret in the second" git push origin clean leaky
+git tag leaky-tag
+expect refused "push a tag on a commit with a secret" git push origin leaky-tag
+expect ok "push a clean branch while another branch holds a secret" git push origin clean
+expect ok "delete a remote branch" git push origin --delete clean
 
 new_clone
-make setup >/dev/null 2>&1
+setup >/dev/null 2>&1
 git checkout -q -b side
 echo side >f && git add f && git commit -q -m side >/dev/null 2>&1
 git checkout -q main
@@ -128,16 +136,17 @@ secret >f
 git add f
 git commit -q --no-verify -m merge
 expect refused "push a secret added while resolving a merge" git push origin main
+expect ok "  the scan found it and did not print it" found_and_redacted
 
 new_clone
-make setup >/dev/null 2>&1
+setup >/dev/null 2>&1
 echo fine >ok.txt
 git add ok.txt
 expect ok "commit without a secret" git commit -m fine
 expect ok "push without a secret" git push origin main
 echo 'not = [valid' >.betterleaks.toml
 echo more >ok.txt
-git add ok.txt .betterleaks.toml # pre-commit sets unstaged changes aside
+git add ok.txt
 expect refused "commit with a broken betterleaks config" git commit -m more
 
 echo

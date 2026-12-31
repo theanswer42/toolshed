@@ -1,19 +1,17 @@
-# Setup and lint for this repo. See "Pre-commit and secret scanning" in
+# Setup and lint for this repo. See "Setup, lint and secret scanning" in
 # standards/core.md.
-PRE_COMMIT ?= pre-commit
-
 .PHONY: setup check-setup lint test
 
-setup: ## Install the git hooks, then check them
-	@scripts/check-setup --tools-only $(PRE_COMMIT)
-	$(PRE_COMMIT) install
-	@scripts/check-setup $(PRE_COMMIT)
+setup: ## Install the pinned tools into .bin/ and turn on the git hooks
+	@scripts/install-tools
+	git config core.hooksPath githooks
+	@scripts/check-setup
 
-check-setup: ## Fail unless the tools and git hooks are installed
-	@scripts/check-setup $(PRE_COMMIT)
+check-setup: ## Fail unless `make setup` has been run in this clone
+	@scripts/check-setup
 
 lint: check-setup ## Check the setup, then run every lint check
-	$(PRE_COMMIT) run --all-files
+	@scripts/lint
 
-test: ## Show the hooks and the setup check refuse what they should
+test: check-setup ## Show the hooks and the setup check refuse what they should
 	scripts/test-hooks

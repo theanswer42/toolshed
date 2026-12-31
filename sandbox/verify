@@ -500,30 +500,19 @@ inv18_config() {
 }
 check INV-18 "\$HOME/.claude comes from the image; managed settings are root-owned" inv18_config
 
-# --- INV-20: the repo's git hooks are installed before the agent starts -----
+# --- INV-20: the repo's git hooks are on before the agent starts ------------
 
-# Runs the real entrypoint on a prepared /work, so it skips the clone.
+# Runs the real entrypoint on a prepared /work, so it skips the clone. The hooks
+# are this repo's own, using the image's betterleaks: `make setup` hasn't run.
 inv20_hooks() {
+	tar -C "$SANDBOX_DIR/.." -cf - githooks .betterleaks.toml | docker exec -i "$B" tar -C /work -xf - || return 1
 	docker exec -i "$B" bash -s <<-'SCRIPT'
 		set -euo pipefail
 		cd /work
 		git init -q
-		cat >.pre-commit-config.yaml <<-'YAML'
-			default_install_hook_types: [pre-commit, pre-push]
-			repos:
-			  - repo: local
-			    hooks:
-			      - id: betterleaks
-			        name: betterleaks
-			        entry: betterleaks git --pre-commit --redact --staged --no-banner
-			        language: system
-			        pass_filenames: false
-		YAML
 		SANDBOX_REPO=example/example SANDBOX_GIT_NAME=verify SANDBOX_GIT_EMAIL=verify@example.invalid entrypoint true
-		for hook in pre-commit pre-push; do
-			[[ -x .git/hooks/$hook ]] || { echo "the $hook hook is not installed"; exit 1; }
-		done
-		git add .pre-commit-config.yaml
+		[[ $(git config core.hooksPath) == githooks ]] || { echo "git doesn't use the repo's hooks"; exit 1; }
+		git add .
 		git commit -q -m clean || { echo "a clean commit was refused"; exit 1; }
 		echo "token = ghp_$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')" >leak.txt
 		git add leak.txt
@@ -531,7 +520,7 @@ inv20_hooks() {
 		grep -q 'leaks found' /tmp/commit.log || { echo "refused, but not by the scan:"; cat /tmp/commit.log; exit 1; }
 	SCRIPT
 }
-check INV-20 "the repo's git hooks are installed at start and refuse a secret" inv20_hooks
+check INV-20 "the repo's git hooks are on at start and refuse a secret" inv20_hooks
 
 # --- interface docs --------------------------------------------------------
 

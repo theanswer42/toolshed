@@ -2,9 +2,9 @@
 # check-updates: report pinned tools that have newer releases.
 #
 # Covers what Dependabot can't see: the version and SHA-256 pins in
-# image/Dockerfile's ARGs, betterleaks in .pre-commit-config.yaml and the CI
-# workflow, and the pre-commit hook revisions. Dependabot covers the base
-# image digests (image/, egress/) and the GitHub Actions SHAs.
+# image/Dockerfile's ARGs, the tools in scripts/tools.txt, and betterleaks in
+# the CI workflow. Dependabot covers the base image digests (image/, egress/)
+# and the GitHub Actions SHAs.
 #
 #   check-updates          print a table; read-only, changes nothing
 #
@@ -15,7 +15,7 @@ set -euo pipefail
 dir=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 repo=$(cd "$dir/.." && pwd)
 dockerfile=$dir/image/Dockerfile
-precommit=$repo/.pre-commit-config.yaml
+tools=$repo/scripts/tools.txt
 workflow=$repo/.github/workflows/sandbox.yml
 
 updates=0 errors=0
@@ -26,12 +26,10 @@ fetch() {
 	curl -fsS --connect-timeout 10 --max-time 20 "${auth[@]}" "$1"
 }
 gh_latest() { fetch "https://api.github.com/repos/$1/releases/latest" | jq -r .tag_name; }
-# timeout bounds the connect and the read; git has no connect timeout of its own.
-latest_tag() { timeout 30 git ls-remote --tags --refs "https://github.com/$1" | sed 's|.*refs/tags/||' | sort -V | tail -1; }
 arg() { sed -n "s/^ARG $1=//p" "$dockerfile"; }
 latest_go() { fetch 'https://go.dev/dl/?mode=json' | jq -r '.[0].version' | sed 's/^go//'; }
 latest_release() { gh_latest "$1" | sed 's/^v//'; }
-latest_pypi() { fetch "https://pypi.org/pypi/$1/json" | jq -r .info.version; }
+tool() { awk -v n="$1" '$1 == n {print $2}' "$tools"; }
 
 # report NAME CURRENT LATEST [NOTE]
 report() {
@@ -64,24 +62,17 @@ check betterleaks "$(arg BETTERLEAKS_VERSION)" latest_release betterleaks/better
 cc_stable=$(fetch https://downloads.claude.ai/claude-code-releases/stable 2>/dev/null) || cc_stable='?'
 cc_latest=$(fetch https://downloads.claude.ai/claude-code-releases/latest 2>/dev/null) || cc_latest=
 report claude-code "$(arg CLAUDE_CODE_VERSION)" "$cc_latest" "channel latest; stable is $cc_stable"
-check pre-commit "$(arg PRE_COMMIT_VERSION)" latest_pypi pre-commit
+check shellcheck "$(tool shellcheck)" latest_release koalaman/shellcheck
+check shfmt "$(tool shfmt)" latest_release mvdan/sh
 py=$(arg PYTHON_EXTRA | tr -d '"' | awk '{print $NF}')
 next_py=$(fetch https://endoflife.date/api/python.json 2>/dev/null |
 	jq -r --arg today "$(date -u +%F)" '[.[] | select(.releaseDate <= $today)][0].cycle') || next_py=
 report "python (newest baked)" "$py" "$next_py" "patch releases come with each rebuild"
 
 # betterleaks is also pinned outside the Dockerfile; all pins must agree.
-bl_hook=$(awk '/betterleaks\/betterleaks/{f=1} f&&/rev:/{print $2; exit}' "$precommit" | sed 's/^v//')
-bl_ci=$(sed -n 's|.*betterleaks/releases/download/v\([0-9.]*\)/.*|\1|p' "$workflow" | head -1)
 bl_ci_image=$(sed -n 's|.*ghcr.io/betterleaks/betterleaks:v\([0-9.]*\)@.*|\1|p' "$workflow" | head -1)
-for pin in "pre-commit hook:$bl_hook" "CI binary:$bl_ci" "CI image:$bl_ci_image"; do
+for pin in "scripts/tools.txt:$(tool betterleaks)" "CI image:$bl_ci_image"; do
 	report "betterleaks (${pin%%:*})" "${pin#*:}" "$(arg BETTERLEAKS_VERSION)" "must match image/Dockerfile"
-done
-
-# pre-commit hook revisions (pre-commit autoupdate would also bump these).
-for hook in shellcheck-py/shellcheck-py scop/pre-commit-shfmt; do
-	current=$(awk -v r="$hook" '$0 ~ r {f=1} f&&/rev:/{print $2; exit}' "$precommit")
-	check "hook ${hook#*/}" "$current" latest_tag "$hook"
 done
 
 echo

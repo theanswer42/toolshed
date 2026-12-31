@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# install-tools: download the tools pinned in scripts/tools.txt into .bin/,
+# checking each SHA-256. Tools already there at the pinned version are kept.
+#
+# .bin/.NAME records the pin a tool was installed from; check-setup reads it.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+[[ $(uname -sm) == "Linux x86_64" ]] || {
+	echo "install-tools: scripts/tools.txt only has linux x86_64 downloads" >&2
+	exit 1
+}
+
+mkdir -p .bin
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+while read -r name version sha url; do
+	[[ -z $name || $name == \#* ]] && continue
+	[[ -x .bin/$name && $(cat ".bin/.$name" 2>/dev/null) == "$version $sha" ]] && continue
+	echo "install-tools: $name $version"
+	curl -fsSL --retry 3 --connect-timeout 10 --max-time 300 -o "$tmp/download" "$url"
+	echo "$sha  $tmp/download" | sha256sum -c --quiet
+	if [[ $url == *.tar.gz ]]; then
+		mkdir "$tmp/$name"
+		tar -C "$tmp/$name" -xzf "$tmp/download"
+		file=$(find "$tmp/$name" -type f -name "$name" -print -quit)
+		[[ -n $file ]] || {
+			echo "install-tools: no file named $name in $url" >&2
+			exit 1
+		}
+	else
+		file=$tmp/download
+	fi
+	rm -f ".bin/.$name"
+	install -m 0755 "$file" ".bin/$name"
+	echo "$version $sha" >".bin/.$name"
+done <scripts/tools.txt

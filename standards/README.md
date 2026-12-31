@@ -10,7 +10,7 @@ The project spec records any deviation from these documents, with its reason.
 
 | Document | Covers |
 | --- | --- |
-| [`core.md`](core.md) | Principles, agent roles, the change report, documentation, external services, pre-commit and secret scanning, and starting a new project |
+| [`core.md`](core.md) | Principles, agent roles, the change report, documentation, external services, setup, lint and secret scanning, and starting a new project |
 | [`project-types/service.md`](project-types/service.md) | A containerized server: the container contract, ports, network tiers, configuration and secrets, logging, request safety |
 | [`topics/sqlite.md`](topics/sqlite.md) | SQLite schema, repositories, transactions, migrations, and their tests |
 | [`stacks/python.md`](stacks/python.md) | Python defaults: uv, ruff, ty, pytest and Hypothesis, mutmut, import-linter, Flask, the container image |

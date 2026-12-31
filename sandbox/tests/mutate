@@ -169,7 +169,7 @@ mut_shared-home() {
 	edit "$m/compose.yaml" $'volumes:\n  work:\n' $'volumes:\n  home:\n    name: sandbox-shared-home\n  work:\n'
 }
 mut_no-hooks() {
-	edit "$m/image/entrypoint" 'if [[ -e /work/.pre-commit-config.yaml ]]; then' 'if false; then'
+	edit "$m/image/entrypoint" 'if [[ -d /work/githooks ]]; then' 'if false; then'
 	printf 'FROM sandbox-dev:local\nCOPY --chmod=0755 entrypoint /usr/local/bin/entrypoint\n' |
 		docker build -q -t sandbox-dev:mutant -f - "$m/image" >/dev/null
 	edit "$m/compose.yaml" 'image: sandbox-dev:local' 'image: sandbox-dev:mutant'
@@ -196,6 +196,7 @@ for entry in "${all[@]}"; do
 	mkdir -p "$m"
 	cp -a "$SANDBOX_DIR/." "$m/"
 	cp "$REPO_DIR/.betterleaks.toml" "$scratch/.betterleaks.toml"
+	cp -R "$REPO_DIR/githooks" "$scratch/"
 	"mut_$name"
 
 	args=()

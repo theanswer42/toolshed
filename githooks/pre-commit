@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# pre-commit: refuse a commit that adds a secret. `make setup` turns it on.
+# betterleaks comes from .bin/, or from PATH before `make setup` has run, as in
+# a new sandbox task.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+PATH=$PWD/.bin:$PATH
+
+if ! betterleaks git --pre-commit --staged --config .betterleaks.toml --no-banner --redact --verbose .; then
+	cat >&2 <<-'MSG'
+		pre-commit: commit refused. Either the scan failed, or a staged change holds a secret.
+		If betterleaks was not found, run 'make setup'.
+	MSG
+	exit 1
+fi
