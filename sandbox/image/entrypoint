@@ -31,6 +31,11 @@ if [[ -n ${SANDBOX_REPO:-} ]]; then
 	if [[ ! -d /work/.git ]]; then
 		git clone --quiet "https://github.com/$SANDBOX_REPO.git" /work
 	fi
+	# INV-20: turn on the repo's git hooks before the agent can commit. This
+	# runs no code from the repo; its hooks run when the agent commits.
+	if [[ -d /work/githooks ]]; then
+		git -C /work config core.hooksPath githooks
+	fi
 fi
 
 # Claude Code reads its token from the environment. Every process the agent

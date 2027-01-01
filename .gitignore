@@ -1,0 +1,2 @@
+# Tools this repo needs, installed by `make setup`
+.bin/

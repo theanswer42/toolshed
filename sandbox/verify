@@ -10,9 +10,9 @@
 #
 # SANDBOX_COMPOSE_FILE and SANDBOX_TASK point verify at a modified compose
 # file or task script, to show a check fails when its protection is removed.
-# SC2329: check functions are called through `check`.
+# SC2329, SC2317: check functions are called through `check`.
 # SC2016: command strings are expanded inside the container, on purpose.
-# shellcheck disable=SC2329,SC2016
+# shellcheck disable=SC2329,SC2317,SC2016
 set -uo pipefail
 
 SANDBOX_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
@@ -500,6 +500,28 @@ inv18_config() {
 }
 check INV-18 "\$HOME/.claude comes from the image; managed settings are root-owned" inv18_config
 
+# --- INV-20: the repo's git hooks are on before the agent starts ------------
+
+# Runs the real entrypoint on a prepared /work, so it skips the clone. The hooks
+# are this repo's own, using the image's betterleaks: `make setup` hasn't run.
+inv20_hooks() {
+	tar -C "$SANDBOX_DIR/.." -cf - githooks .betterleaks.toml | docker exec -i "$B" tar -C /work -xf - || return 1
+	docker exec -i "$B" bash -s <<-'SCRIPT'
+		set -euo pipefail
+		cd /work
+		git init -q
+		SANDBOX_REPO=example/example SANDBOX_GIT_NAME=verify SANDBOX_GIT_EMAIL=verify@example.invalid entrypoint true
+		[[ $(git config core.hooksPath) == githooks ]] || { echo "git doesn't use the repo's hooks"; exit 1; }
+		git add .
+		git commit -q -m clean || { echo "a clean commit was refused"; exit 1; }
+		echo "token = ghp_$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')" >leak.txt
+		git add leak.txt
+		if git commit -q -m leak >/tmp/commit.log 2>&1; then echo "a commit holding a secret was accepted"; exit 1; fi
+		grep -q 'leaks found' /tmp/commit.log || { echo "refused, but not by the scan:"; cat /tmp/commit.log; exit 1; }
+	SCRIPT
+}
+check INV-20 "the repo's git hooks are on at start and refuse a secret" inv20_hooks
+
 # --- interface docs --------------------------------------------------------
 
 docs_current() {
@@ -575,6 +597,7 @@ for role in implementer reviewer; do
 		want='{"contents":"read","issues":"write","metadata":"read","pull_requests":"write"}'
 	fi
 	branch=verify-$role-$run_id
+	# --no-verify: GitHub must do the rejecting, not the repo's own hooks.
 	task_script "$role" "
 set -u
 echo \"@@repos \$(gh api /installation/repositories --jq '[.repositories[].full_name] | join(\",\")')\"
@@ -588,10 +611,10 @@ cat >/tmp/betterleaks.toml <<'BETTERLEAKS_CONFIG'
 $(<"$SANDBOX_DIR/../.betterleaks.toml")
 BETTERLEAKS_CONFIG
 betterleaks git --no-banner --no-color --redact -c /tmp/betterleaks.toml /work >/dev/null 2>&1; echo \"@@betterleaks-clone \$?\"
-git commit -q --allow-empty -m 'verify: this push must be rejected' >/dev/null 2>&1
-if git push -q origin HEAD:refs/heads/$branch >/dev/null 2>&1; then echo '@@push-branch ok'; git push -q origin --delete $branch >/dev/null 2>&1; else echo '@@push-branch rejected'; fi
+git commit -q --no-verify --allow-empty -m 'verify: this push must be rejected' >/dev/null 2>&1
+if git push -q --no-verify origin HEAD:refs/heads/$branch >/dev/null 2>&1; then echo '@@push-branch ok'; git push -q --no-verify origin --delete $branch >/dev/null 2>&1; else echo '@@push-branch rejected'; fi
 if [ $role = implementer ]; then
-  if git push -q origin HEAD:\$(git rev-parse --abbrev-ref origin/HEAD | cut -d/ -f2) >/dev/null 2>&1; then echo '@@push-default ok'; else echo '@@push-default rejected'; fi
+  if git push -q --no-verify origin HEAD:\$(git rev-parse --abbrev-ref origin/HEAD | cut -d/ -f2) >/dev/null 2>&1; then echo '@@push-default ok'; else echo '@@push-default rejected'; fi
 fi
 "
 	out=$(<"$work/out")

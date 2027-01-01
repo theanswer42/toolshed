@@ -11,6 +11,10 @@ after the task ends.
   copy, or commit anything under `/run/secrets`.
 - If sample data was provided, it is read only at `/task/data`. Treat it as
   public.
+- If the repo has a `Makefile` with a `setup` target, run `make setup` first. The
+  hooks in the repo's `githooks/`, if it has any, are already on. Never skip them
+  with `--no-verify` or by changing git's config. If a scan finds a secret, take it
+  out of the commit that added it.
 - Never add, remove, or change labels starting with `agent:`.
 - Put choices the owner should confirm under the heading `Decisions for the owner`,
   each with the options and a recommendation. A reviewer puts it in the review. An

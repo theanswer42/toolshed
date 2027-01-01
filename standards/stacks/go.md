@@ -19,7 +19,6 @@ This document is provisional. The standards began with Python, and Go draws the 
 | Properties | rapid (`pgregory.net/rapid`) | Including state machine tests against reference models |
 | Fuzzing | Native `go test -fuzz` | Every parser of untrusted input, see Testing |
 | Mutation testing | Candidate: gremlins | Scoped to `internal/core`. Open question 1 |
-| Git hooks | pre-commit | Runs the fast checks before each commit, see `core.md` and Pre-commit hooks |
 | Secret scanning | betterleaks | As in `core.md` |
 | Vulnerability audit | govulncheck | Runs in CI |
 | Dependency updates | Dependabot | Weekly PRs for `gomod`, reviewed like any other change |
@@ -40,7 +39,7 @@ The standard library comes first. These rules come before any tool choice above.
 - **No dependency for simple functionality.** If the code would be a few dozen lines, write it: argument parsing, retries with backoff, small parsers, ID formatting.
 - **A new runtime dependency needs a reason in the project spec**: what it does that would be costly or risky to write, and what it pulls in. The test and lint tools in the table above need none.
 - **No CGO.** Builds use `CGO_ENABLED=0`, so every binary is static and cross-compiles. A dependency that needs CGO is a recorded deviation. The race detector needs CGO, so tests run with it on in CI and locally, but the shipped binary never does.
-- **Dev tools are pinned in a separate `tools/go.mod`** and run with `go tool -modfile=tools/go.mod <tool>`, so their dependencies never change the versions the app builds with. golangci-lint is the exception: its maintainers advise against building it with `go install`, so the Makefile downloads the pinned release binary into `bin/`. Confirm both at project setup.
+- **Dev tools are pinned in a separate `tools/go.mod`** and run with `go tool -modfile=tools/go.mod <tool>`, so their dependencies never change the versions the app builds with. golangci-lint is the exception: its maintainers advise against building it with `go install`, so `make setup` downloads the pinned release binary into `.bin/`. Confirm both at project setup.
 - **The change report lists every new or upgraded module**, as `core.md` requires. A reviewer treats a new runtime dependency as at least T2.
 - **`go.sum` is verified.** CI runs `go mod verify` and `go mod tidy -diff`.
 
@@ -53,9 +52,8 @@ CLAUDE.md
 go.mod               go and toolchain lines
 go.sum
 tools/go.mod         pinned dev tools
-Makefile             check, test, fuzz, mutate, docs, build, tools
+Makefile             setup, lint, check, test, fuzz, mutate, docs, build
 .golangci.yml
-.pre-commit-config.yaml
 .betterleaks.toml
 agent-scratchpad/
 docs/                interface docs, only when the project spec lists consumers
@@ -278,7 +276,7 @@ CMD ["/app", "serve"]
 
 - The distroless image has no shell or curl, so the binary has a `healthcheck` subcommand that requests `/health` on `127.0.0.1` and exits 0 or 1.
 - `/data` is created in the build stage and copied with the `nonroot` user's ownership, since the final image cannot run `mkdir`.
-- `.dockerignore` also excludes `bin`, `tools`, and every `testdata` directory.
+- `.dockerignore` also excludes `bin`, `.bin`, `tools`, and every `testdata` directory.
 
 ## Testing
 
@@ -299,30 +297,10 @@ CMD ["/app", "serve"]
 - **API docs.** For a service, `docs/openapi.yaml`, covering the API routes. A test compares every route registered on the server's `http.ServeMux` with the spec, and fails on anything missing or extra.
 - **Package docs.** Every package has a doc comment saying what it is for and which layer it belongs to.
 
-## Pre-commit hooks
+## Setup and lint
 
-These are added to the betterleaks hook from `core.md`. They run the pinned tools that `make tools` installs, so versions match CI exactly.
-
-```yaml
-  - repo: local
-    hooks:
-      - id: golangci-lint
-        name: golangci-lint
-        entry: bin/golangci-lint run
-        language: system
-        types: [go]
-        pass_filenames: false
-      - id: go-mod-tidy
-        name: go mod tidy
-        entry: go mod tidy -diff
-        language: system
-        files: (\.go|go\.mod|go\.sum)$
-        pass_filenames: false
-```
-
-- **Setup.** Project setup runs `make tools` and `pre-commit install`, and `CLAUDE.md` says so.
-- **Tests stay out of the hook.** They run in `make check` and in CI.
-- **CI.** CI runs `make tools`, then `pre-commit run --all-files`.
+- **Setup.** `make setup` also downloads golangci-lint into `.bin/`, as `core.md` describes.
+- **Lint.** `make lint` runs `.bin/golangci-lint run` and `go mod tidy -diff`.
 
 ## Required checks
 
@@ -330,14 +308,14 @@ A single `make check` target runs the first four. None of them need the network 
 
 | Check | Command | When |
 | --- | --- | --- |
-| Lint and format | `bin/golangci-lint run` (includes `go vet`) | Every change |
+| Lint and format | `.bin/golangci-lint run` (includes `go vet`) | Every change |
 | Modules | `go mod tidy -diff` and `go mod verify` | Every change |
 | Tests | `go test -race ./...` (with `-rapid.checks=1000` in CI) | Every change |
 | Build | `CGO_ENABLED=0 go build -trimpath ./...` | Every change |
 | Fuzz | `make fuzz` | Every change, in CI |
 | Mutation | `make mutate` (on `internal/core`) | Any change under `internal/core/` |
 | Vulnerabilities | `go tool -modfile=tools/go.mod govulncheck ./...` | Every change, in CI |
-| Secrets | betterleaks hook, then a scan of the PR's commits in CI | Every commit |
+| Secrets | betterleaks hooks, then a scan of the PR's commits in CI | Every commit |
 | Image | `docker build`, then the smoke tests against the running container | Services, every change, in CI |
 
 ## Open questions

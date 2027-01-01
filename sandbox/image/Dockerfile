@@ -12,7 +12,6 @@ ARG BETTERLEAKS_VERSION=1.10.1
 ARG BETTERLEAKS_SHA256=c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e
 ARG CLAUDE_CODE_VERSION=2.1.332
 ARG CLAUDE_CODE_SHA256=a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026
-ARG PRE_COMMIT_VERSION=4.7.0
 ARG PYTHON_DEFAULT=3.13
 # Extra interpreters, oldest first; check-updates compares the last one.
 ARG PYTHON_EXTRA="3.14 3.15"
@@ -24,6 +23,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq ripgrep fd-find tree less file diffutils patch \
       procps unzip zip xz-utils make build-essential pkg-config sqlite3 \
+      shellcheck shfmt \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd \
  && rm -rf /var/lib/apt/lists/*
 
@@ -41,14 +41,12 @@ RUN cd /tmp \
  && chmod 0755 /usr/local/bin/claude \
  && rm -f /tmp/*.tgz
 
-# Python interpreters and global tools, installed outside $HOME so they survive
+# Python interpreters, installed outside $HOME so they survive
 # the tmpfs home. Runtime uv state (cache, project venvs) goes to /cache and /work.
 RUN UV_PYTHON_INSTALL_DIR=/opt/uv/python UV_PYTHON_BIN_DIR=/usr/local/bin \
     uv python install --preview-features python-install-default --default "$PYTHON_DEFAULT" \
  && UV_PYTHON_INSTALL_DIR=/opt/uv/python UV_PYTHON_BIN_DIR=/usr/local/bin \
     uv python install $PYTHON_EXTRA \
- && UV_PYTHON_INSTALL_DIR=/opt/uv/python UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
-    uv tool install --python "$PYTHON_DEFAULT" "pre-commit==${PRE_COMMIT_VERSION}" \
  && rm -rf /root/.cache
 
 # Agent config (INV-18): settings are enforced as managed settings, root-owned.
@@ -80,7 +78,6 @@ ENV HOME=/home/agent \
     UV_PYTHON_DOWNLOADS=never \
     UV_CACHE_DIR=/cache/uv \
     UV_LINK_MODE=copy \
-    PRE_COMMIT_HOME=/cache/pre-commit \
     GOPATH=/cache/go GOCACHE=/cache/go-build GOTOOLCHAIN=local \
     XDG_CACHE_HOME=/cache/xdg
 

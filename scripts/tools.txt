@@ -1,0 +1,6 @@
+# Tools `make setup` installs into .bin/ (linux x86_64): name, version, SHA-256
+# of the download, URL. A .tar.gz must hold a file with the tool's name; any
+# other download is the program itself. Only for tools that no Debian/Ubuntu
+# package or package manager provides; see standards/core.md. Changing a line,
+# or adding one, is T1.
+betterleaks 1.10.1 c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_linux_x64.tar.gz

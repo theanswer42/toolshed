@@ -111,6 +111,7 @@ mutations=(
 	"skip-mode-check INV-16 accept secrets readable by others"
 	"dns-out INV-17 give the task a route and a resolver"
 	"shared-home INV-18 keep the home directory in a shared volume"
+	"no-hooks INV-20 skip installing the repo's git hooks"
 )
 online_mutations=(
 	"reviewer-write INV-8 mint the reviewer token with contents write"
@@ -167,6 +168,12 @@ mut_shared-home() {
 	edit "$m/compose.yaml" '      - cache:/cache' $'      - cache:/cache\n      - home:/home/agent'
 	edit "$m/compose.yaml" $'volumes:\n  work:\n' $'volumes:\n  home:\n    name: sandbox-shared-home\n  work:\n'
 }
+mut_no-hooks() {
+	edit "$m/image/entrypoint" 'if [[ -d /work/githooks ]]; then' 'if false; then'
+	printf 'FROM sandbox-dev:local\nCOPY --chmod=0755 entrypoint /usr/local/bin/entrypoint\n' |
+		docker build -q -t sandbox-dev:mutant -f - "$m/image" >/dev/null
+	edit "$m/compose.yaml" 'image: sandbox-dev:local' 'image: sandbox-dev:mutant'
+}
 # The reviewer App itself only has contents read, so GitHub refuses a write
 # token for it: a second layer behind the check. To show the check bites, the
 # mutant mints the "reviewer" token with the implementer App.
@@ -189,6 +196,7 @@ for entry in "${all[@]}"; do
 	mkdir -p "$m"
 	cp -a "$SANDBOX_DIR/." "$m/"
 	cp "$REPO_DIR/.betterleaks.toml" "$scratch/.betterleaks.toml"
+	cp -R "$REPO_DIR/githooks" "$scratch/"
 	"mut_$name"
 
 	args=()

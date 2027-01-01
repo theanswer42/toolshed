@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# check-setup: fail unless `make setup` has been run in this clone, so that a
+# missing git hook is noticed. `make lint` runs it first.
+#
+# Checks that .bin/ holds every tool in scripts/tools.txt at its pinned
+# version, that git runs the hooks in githooks/, and that the packages in
+# scripts/packages.txt are installed. Exit status: 0 ready, 1 not ready.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+problems=0
+problem() {
+	echo "check-setup: $*" >&2
+	problems=$((problems + 1))
+}
+
+while read -r name version sha _; do
+	[[ -z $name || $name == \#* ]] && continue
+	[[ -x .bin/$name && $(cat ".bin/.$name" 2>/dev/null) == "$version $sha" ]] ||
+		problem "$name $version is not installed in .bin/."
+done <scripts/tools.txt
+
+[[ $(git config core.hooksPath) == githooks ]] || problem "git doesn't use the hooks in githooks/."
+for hook in pre-commit pre-push; do
+	# Git skips a hook that is missing or not executable.
+	[[ -x githooks/$hook ]] || problem "githooks/$hook is missing or not executable."
+done
+
+((problems == 0)) || echo "check-setup: run 'make setup'." >&2
+
+missing=()
+while read -r package command; do
+	[[ -z $package || $package == \#* ]] && continue
+	command -v "${command:-$package}" >/dev/null || missing+=("$package")
+done <scripts/packages.txt
+if ((${#missing[@]})); then
+	problem "missing packages. Install them with: sudo apt install ${missing[*]}"
+fi
+
+((problems == 0))

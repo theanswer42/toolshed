@@ -101,6 +101,7 @@ Outcomes and exit codes:
 | INV-17 | A task container cannot resolve external domain names. Only the proxy resolves names, so DNS queries cannot carry data out | T1 | Network and DNS settings in `compose.yaml` | `verify`: resolving an external name from a task container fails |
 | INV-18 | The agent's user-level Claude Code config comes only from the image. Settings are enforced through a root-owned managed settings file the agent cannot change. The other config files are copied from the image into a fresh `~/.claude` on tmpfs at start. Nothing persists from one task to the next | T1 | `Dockerfile`; entry point; tmpfs home; no shared writable volumes | `verify`: managed settings are root-owned, not writable, and match `claude/settings.json`; `~/.claude` files match the image; no volume is reused across tasks |
 | INV-19 | The sandbox holds nothing private except the task's tokens. Everything else a task can see, including sample data, is treated as public | T1 | User sanitizes sample data before passing it; `task` copies only the directory named by `--data` | Process rule, owned by the user; not mechanically checked |
+| INV-20 | If the task's repo has a `githooks/` directory, git is set to run the hooks in it before the agent starts | T1 | Entry point | `verify`: git uses the hooks, and a commit holding a fake secret is refused |
 
 Notes:
 
@@ -108,6 +109,7 @@ Notes:
 - After the user approves, the implementer token could technically merge the PR. That is accepted: it can only merge what the user approved, because a new push dismisses the approval.
 - The user is a bypass actor (Repository admin role, pull requests only), so they can merge their own PRs. GitHub never counts an approval from a PR's author or last pusher. The bypass also lets the user merge any PR, including an agent's, without approving it. For agent PRs, approving before merging is a discipline the user holds to, not a rule GitHub enforces.
 - Without the Workflows permission, GitHub rejects any App push that creates or changes a file under `.github/workflows/`. The cost: a task that needs a workflow change describes it in its PR, and the user commits it in their own PR.
+- INV-20 makes the repo's own secret scan run by default. It isn't a barrier: the agent can skip git hooks with `--no-verify`, which its instructions forbid. GitHub push protection still applies.
 - INV-10 is enforced on what the runner puts in the prompt. The agent could still fetch untrusted text itself with `gh`; its instructions forbid that, and a reviewer checks for it. It is not fully mechanical.
 
 ## Risk tiers
@@ -167,7 +169,7 @@ None. Correctness is about isolation and GitHub side effects, which `verify` and
   - GitHub: `github.com`, `api.github.com`, `codeload.github.com`, `objects.githubusercontent.com`
   - Python: `pypi.org`, `files.pythonhosted.org`
   - Go: `proxy.golang.org`, `sum.golang.org`
-  - GitHub release downloads: `release-assets.githubusercontent.com`, for tools such as pre-commit hooks that fetch release binaries. Uploads go to `uploads.github.com`, which is not allowed.
+  - GitHub release downloads: `release-assets.githubusercontent.com`, for the pinned tools that `make setup` downloads. Uploads go to `uploads.github.com`, which is not allowed.
   - Deliberately excluded: `storage.googleapis.com`. `proxy.golang.org` redirects some module downloads there, but allowing it would allow every Cloud Storage bucket, including writable ones. Those Go builds fail closed.
 - **Claude Code settings in the image**, so it needs only the Anthropic hosts above:
   - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`: turns off optional telemetry and error reporting.
@@ -238,3 +240,4 @@ Decided:
 | 2026-11-26 | Applies section added; Deviations reworded for `standards/` (#11). No change to invariants | @theanswer42, by approving the PR |
 | 2026-12-25 | "What a reviewer checks" names the standards the project spec applies instead of an agent spec; Runtime describes the proxy's access instead of the `open` network tier (#13). No change to invariants | @theanswer42, by approving the PR |
 | 2026-12-25 | Outcomes on a PR can carry open decisions, which set `agent:needs-input` and exit code 2; an implementer that finds a design problem abandons the work and asks on the issue; INV-11 covers open decisions (#28) | @theanswer42, by merging the PR |
+| 2026-12-27 | INV-20 added: the repo's git hooks are on before the agent starts (#40). No change to the network rules | @theanswer42, by merging the PR |
