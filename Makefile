@@ -2,7 +2,7 @@
 # standards/core.md.
 .PHONY: setup check-setup lint test
 
-setup: ## Install the pinned tools into .bin/ and turn on the git hooks
+setup: ## Install the pinned tools into .bin/, turn on the git hooks, check for packages
 	@scripts/install-tools
 	git config core.hooksPath githooks
 	@scripts/check-setup

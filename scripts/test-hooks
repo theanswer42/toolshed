@@ -5,8 +5,8 @@
 #
 #   test-hooks          exit status: the number of failed cases
 #
-# SC2329: cases are called through `expect`.
-# shellcheck disable=SC2329
+# SC2329, SC2317: cases are called through `expect`.
+# shellcheck disable=SC2329,SC2317
 set -uo pipefail
 
 repo=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
@@ -76,6 +76,11 @@ secret >leak.txt
 expect refused "commit a secret with git commit -a" git commit -a -m secret
 expect ok "  the scan found it and did not print it" found_and_redacted
 git checkout -q leak.txt
+
+mkdir "$tmp/few"
+for c in bash env git make; do ln -s "$(command -v "$c")" "$tmp/few/"; done
+expect refused "make lint with packages missing" env PATH="$tmp/few" make lint
+expect ok "  it says what to install" grep -q 'sudo apt install shellcheck shfmt' "$tmp/previous"
 
 echo "0.0.1 0" >.bin/.betterleaks
 expect refused "make lint with another betterleaks version" make lint

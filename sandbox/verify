@@ -10,9 +10,9 @@
 #
 # SANDBOX_COMPOSE_FILE and SANDBOX_TASK point verify at a modified compose
 # file or task script, to show a check fails when its protection is removed.
-# SC2329: check functions are called through `check`.
+# SC2329, SC2317: check functions are called through `check`.
 # SC2016: command strings are expanded inside the container, on purpose.
-# shellcheck disable=SC2329,SC2016
+# shellcheck disable=SC2329,SC2317,SC2016
 set -uo pipefail
 
 SANDBOX_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)

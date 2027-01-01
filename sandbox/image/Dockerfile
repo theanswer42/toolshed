@@ -23,6 +23,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl git jq ripgrep fd-find tree less file diffutils patch \
       procps unzip zip xz-utils make build-essential pkg-config sqlite3 \
+      shellcheck shfmt \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd \
  && rm -rf /var/lib/apt/lists/*
 

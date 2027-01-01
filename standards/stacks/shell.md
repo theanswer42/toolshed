@@ -9,8 +9,8 @@ Shell suits code where nearly every step calls another program, such as `docker`
 | Concern | Default | Notes |
 | --- | --- | --- |
 | Shell | bash | Scripts start with `#!/usr/bin/env bash` and `set -euo pipefail` |
-| Lint | shellcheck | Pinned, in `.bin/` |
-| Format | shfmt | Pinned, in `.bin/`. Check mode (`--diff`) so it never rewrites files |
+| Lint | shellcheck | From apt |
+| Format | shfmt | From apt. Check mode (`--diff`) so it never rewrites files |
 | Properties | A `verify` script | Runs assertions against the real system, one or more per invariant. It is one of `core.md`'s checks against the real system, not part of an offline test suite, so a check may reach the network when it has to. Checks that need credentials or the internet run behind a flag such as `--online`, so the default run works offline and in CI |
 | Mutation testing | A `tests/mutate` script | Removes one protection at a time in a copy, and passes only if `verify` fails the expected invariant |
 
@@ -23,4 +23,4 @@ Shell suits code where nearly every step calls another program, such as `docker`
 
 ## Setup and lint
 
-Shell has no package manager, so shellcheck and shfmt are pinned in `scripts/tools.txt` and `make setup` downloads them into `.bin/`. `make lint` runs [`scripts/lint`](../../scripts/lint), which checks every shell script in the repo.
+Shell has no package manager, so shellcheck and shfmt are Debian/Ubuntu packages, listed in `scripts/packages.txt`. `make lint` runs [`scripts/lint`](../../scripts/lint), which checks every shell script in the repo.

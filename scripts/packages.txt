@@ -1,0 +1,5 @@
+# Debian/Ubuntu packages this repo needs, one per line, followed by the command
+# if its name differs. `make setup` and `make lint` check for them; they don't
+# install them, because that needs root.
+shellcheck
+shfmt

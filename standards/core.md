@@ -255,21 +255,22 @@ These rules apply to any project that calls an external service. The stack docum
 
 Git doesn't turn on a repo's hooks when it is cloned, so every repo has a root `Makefile` with these targets:
 
-- **`make setup`** installs the tools the repo needs and turns on its git hooks. Run it before the first commit in every clone and worktree.
+- **`make setup`** gets the tools the repo needs, turns on its git hooks, and fails with the install command if a system package is missing. Run it before the first commit in every clone and worktree.
 - **`make lint`** fails if the tools or hooks are missing, then runs every linter, format check, and type check. Agents run it before opening a PR.
 
-**Tools.** A repo installs what it needs inside itself and asks for as little as possible on the machine.
+**Tools.** What matters most is whether we trust where a tool comes from. Use the first of these that works:
 
-- Linters and other dev tools come from the project's own package manager, such as `uv` or `npm`, pinned by its lockfile.
-- A tool the package manager can't provide, such as betterleaks, goes in `.bin/` at the repo root, which is git-ignored. `make setup` downloads a pinned release and verifies its checksum. Never install it in a shared place such as `~/.local/bin`, where repos that need different versions conflict.
-- Before adding a tool, check whether a short script or a feature of a tool already in use does the job.
+1. **No new tool.** Check whether a short script, or a tool already in use, does the job.
+2. **The project's own package manager**, such as `uv` or `npm`, pinned by its lockfile. This is where a language's linters come from.
+3. **A Debian or Ubuntu package**, such as shellcheck. List it in `scripts/packages.txt`. `make setup` and `make lint` check for it and say what to install, but never install it, because that needs root. Versions differ between machines, so the code has to pass with each of them, and CI decides. A package that agents need is also added to the sandbox image.
+4. **A downloaded binary.** This is an exception with a high bar: nothing above does the job, the need is serious, and the user has approved it, with the reason recorded in Decisions. betterleaks is one. `make setup` downloads a pinned release into `.bin/` at the repo root, which is git-ignored, and verifies its checksum. Never use a shared place such as `~/.local/bin`, where repos that need different versions conflict.
 
 **Hooks.** They are plain scripts in `githooks/`, and `make setup` runs `git config core.hooksPath githooks`, which affects only that clone. They only scan for secrets, because a pushed secret can't be taken back. Linting stays in `make lint` and CI.
 
 - **`pre-commit`** scans the staged changes.
 - **`pre-push`** scans every commit being pushed that the remote doesn't have. It catches a commit made before `make setup` or with `--no-verify`.
 
-This repo is the reference. Copy [`githooks/`](../githooks/), and `install-tools`, `check-setup`, and `tools.txt` from [`scripts/`](../scripts/), then edit `tools.txt`, which pins what goes in `.bin/`.
+This repo is the reference. Copy [`githooks/`](../githooks/), and `install-tools`, `check-setup`, `tools.txt`, and `packages.txt` from [`scripts/`](../scripts/), then edit the two lists.
 
 - **betterleaks version.** Betterleaks is moving from v1 to v2. At project setup, pin the latest stable release, and confirm the hooks and the CI command against that version's docs, since flags differ between major versions.
 - **betterleaks config.** The project owns its `.betterleaks.toml` instead of extending the upstream default, so the rule set only changes when someone reviews it. Pass it with `--config` in the hooks and in CI, because betterleaks doesn't load it by default. Scans in hooks and CI run without validation, so they make no network calls.

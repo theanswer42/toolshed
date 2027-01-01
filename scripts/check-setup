@@ -3,8 +3,8 @@
 # missing git hook is noticed. `make lint` runs it first.
 #
 # Checks that .bin/ holds every tool in scripts/tools.txt at its pinned
-# version, and that git runs the hooks in githooks/. Exit status: 0 ready,
-# 1 not ready.
+# version, that git runs the hooks in githooks/, and that the packages in
+# scripts/packages.txt are installed. Exit status: 0 ready, 1 not ready.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -27,7 +27,15 @@ for hook in pre-commit pre-push; do
 	[[ -x githooks/$hook ]] || problem "githooks/$hook is missing or not executable."
 done
 
-if ((problems)); then
-	echo "check-setup: run 'make setup'." >&2
-	exit 1
+((problems == 0)) || echo "check-setup: run 'make setup'." >&2
+
+missing=()
+while read -r package command; do
+	[[ -z $package || $package == \#* ]] && continue
+	command -v "${command:-$package}" >/dev/null || missing+=("$package")
+done <scripts/packages.txt
+if ((${#missing[@]})); then
+	problem "missing packages. Install them with: sudo apt install ${missing[*]}"
 fi
+
+((problems == 0))

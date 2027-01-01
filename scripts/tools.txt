@@ -1,6 +1,6 @@
 # Tools `make setup` installs into .bin/ (linux x86_64): name, version, SHA-256
 # of the download, URL. A .tar.gz must hold a file with the tool's name; any
-# other download is the program itself. Changing a line is T1.
+# other download is the program itself. Only for tools that no Debian/Ubuntu
+# package or package manager provides; see standards/core.md. Changing a line,
+# or adding one, is T1.
 betterleaks 1.10.1 c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_linux_x64.tar.gz
-shellcheck 0.11.0 b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6 https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.gz
-shfmt 3.14.1 76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf https://github.com/mvdan/sh/releases/download/v3.14.1/shfmt_v3.14.1_linux_amd64

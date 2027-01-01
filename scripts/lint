@@ -19,7 +19,7 @@ done < <(git ls-files -z --cached --others --exclude-standard)
 }
 
 status=0
-.bin/shellcheck "${files[@]}" || status=1
-.bin/shfmt --diff "${files[@]}" || status=1
+shellcheck "${files[@]}" || status=1
+shfmt --diff "${files[@]}" || status=1
 ((status)) || echo "lint: ${#files[@]} shell scripts pass"
 exit "$status"
